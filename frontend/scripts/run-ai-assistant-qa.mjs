@@ -13,6 +13,7 @@ try {
     stdin: {
       contents: `export { AiStructuredResult } from './src/features/ai-assistant/components/AiStructuredResult.tsx';
 export { AiActionPreview } from './src/features/ai-assistant/components/AiActionPreview.tsx';
+export { AssistantResponse } from './src/features/ai-assistant/components/AssistantResponse.tsx';
 export { PermissionContext } from './src/core/permissions/permission-context.ts';`,
       resolveDir: process.cwd(), sourcefile: 'ai-qa-entry.ts', loader: 'ts',
     },
@@ -27,7 +28,7 @@ export { PermissionContext } from './src/core/permissions/permission-context.ts'
       }));
     } }],
   });
-  const { AiStructuredResult, AiActionPreview, PermissionContext } = await import(pathToFileURL(output).href);
+  const { AiStructuredResult, AiActionPreview, AssistantResponse, PermissionContext } = await import(pathToFileURL(output).href);
   const value = { permissions: [], isLoading: false, hasPermission: () => false,
     hasAnyPermission: () => false, hasAllPermissions: () => false,
     canAccessModule: () => false, hasModule: () => false };
@@ -57,6 +58,17 @@ export { PermissionContext } from './src/core/permissions/permission-context.ts'
     difference: { absolute: 20, percent: 25 } });
   assert.match(comparison, /Verified difference/);
   assert.match(comparison, /25%/);
+  const failed = renderToStaticMarkup(React.createElement(PermissionContext.Provider, { value }, React.createElement(AssistantResponse, {
+    content: 'The operation is temporarily unavailable.', source: { module: 'assistant', tool: 'tool_unavailable', generatedAt: '' },
+    data: { operation: 'tool_failure', status: 'ERROR', code: 'mcp_transport_error' },
+  })));
+  assert.match(failed, /Operation unavailable/);
+  assert.doesNotMatch(failed, /Authorized ERP result/);
+  const partial = render(AiStructuredResult, { operation: 'multi_tool', status: 'PARTIAL',
+    results: [{ operation: 'get_platform_tenants', status: 'SUCCESS', data: [{ name: 'Example Company', status: 'active' }] }],
+    warnings: [{ operation: 'get_subscription_plans', status: 'ERROR' }] });
+  assert.match(partial, /Example Company/);
+  assert.match(partial, /Some requested operations could not be completed/);
 
   const preview = render(AiActionPreview, { handoffOnly: true, operation: 'prepare_sales_quotation',
     title: 'Quotation draft', branchId: 'branch-a',
@@ -68,7 +80,7 @@ export { PermissionContext } from './src/core/permissions/permission-context.ts'
     title: 'Quotation draft', branchId: 'branch-a',
     proposedFields: { customerId: 'customer-a', productId: 'product-a', quantity: 5 },
     missingRequiredFields: ['tax review'], warnings: [] }, true), /Continue in ERP form/);
-  console.log('AI assistant render QA passed: escaping, scoped links, table, KPI, empty state, draft handoff.');
+  console.log('AI assistant render QA passed: escaping, scoped links, table, KPI, empty/error/partial states, draft handoff.');
 } finally {
   await unlink(output).catch(() => {});
   await rmdir(work);
