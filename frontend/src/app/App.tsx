@@ -2,11 +2,13 @@ import { RouterProvider } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { router } from '@/app/routes';
 import { AppProviders } from './AppProviders';
+import { Snowfall } from './components/Snowfall';
 
 export function App() {
   return (
     <AppProviders>
       <RouterProvider router={router} />
+      <Snowfall />
       <Toaster
         position="top-right"
         gutter={8}
