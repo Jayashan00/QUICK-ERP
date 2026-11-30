@@ -432,3 +432,69 @@ textarea {
   word-break: break-word;
   white-space: normal;
 }
+
+/* ---- Glassmorphism Design System ---- */
+.glass-ambient-bg {
+  background-color: #f4f5fb;
+  background-image:
+    radial-gradient(at 8% 12%, rgba(112, 69, 194, 0.12) 0px, transparent 48%),
+    radial-gradient(at 88% 8%, rgba(56, 189, 248, 0.11) 0px, transparent 45%),
+    radial-gradient(at 78% 84%, rgba(155, 114, 225, 0.10) 0px, transparent 50%),
+    radial-gradient(at 18% 88%, rgba(16, 185, 129, 0.06) 0px, transparent 45%);
+  background-attachment: fixed;
+}
+
+.glass-sidebar {
+  background: linear-gradient(180deg, #2d106a 0%, #230b55 55%, #1a0742 100%);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  border-right: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 6px 0 30px -10px rgba(26, 7, 66, 0.35);
+}
+
+.glass-topbar {
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border-bottom: 1px solid rgba(226, 232, 240, 0.75);
+  box-shadow: 0 4px 20px -10px rgba(30, 27, 75, 0.08);
+}
+
+.glass-card {
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(18px) saturate(155%);
+  -webkit-backdrop-filter: blur(18px) saturate(155%);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    0 10px 30px -12px rgba(30, 27, 75, 0.08),
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.glass-card-interactive {
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    0 8px 24px -10px rgba(30, 27, 75, 0.07),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 180ms ease, border-color 180ms ease, background-color 180ms ease;
+}
+
+.glass-card-interactive:hover {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(155, 114, 225, 0.5);
+  box-shadow:
+    0 16px 36px -14px rgba(112, 69, 194, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
+  transform: translateY(-2px);
+}
+
+.glass-popover {
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(20px) saturate(170%);
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
+  border: 1px solid rgba(226, 232, 240, 0.85);
+  box-shadow: 0 20px 44px -12px rgba(15, 23, 42, 0.18);
+}

@@ -37,11 +37,11 @@ export function NavigationItem({
   }, [isActive, pathname]);
 
   const itemClasses = cn(
-    'group flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors',
-    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1',
+    'group relative flex min-h-10 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-medium transition-all duration-150',
+    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300 focus-visible:ring-offset-1 focus-visible:ring-offset-[#230b55]',
     isActive
-      ? 'bg-blue-50 text-blue-700'
-      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+      ? 'bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white shadow-lg shadow-purple-950/40'
+      : 'text-purple-100/85 hover:bg-white/10 hover:text-white',
     collapsed && 'lg:justify-center lg:px-2',
   );
 
@@ -58,7 +58,7 @@ export function NavigationItem({
             {Icon && (
               <Icon
                 size={19}
-                className={cn('shrink-0', isActive ? 'text-blue-600' : 'text-slate-500 group-hover:text-slate-700')}
+                className={cn('shrink-0', isActive ? 'text-white' : 'text-purple-200/80 group-hover:text-white')}
               />
             )}
             <span className="sr-only">{item.label}</span>
@@ -74,11 +74,11 @@ export function NavigationItem({
           {Icon && (
             <Icon
               size={19}
-              className={cn('shrink-0', isActive ? 'text-blue-600' : 'text-slate-500 group-hover:text-slate-700')}
+              className={cn('shrink-0', isActive ? 'text-white' : 'text-purple-200/80 group-hover:text-white')}
             />
           )}
           <span className={cn('min-w-0 flex-1 truncate', collapsed && 'lg:hidden')}>{item.label}</span>
-          <span className={cn('ml-auto text-slate-400', collapsed && 'lg:hidden')} aria-hidden="true">
+          <span className={cn('ml-auto', isActive ? 'text-white/90' : 'text-purple-200/60', collapsed && 'lg:hidden')} aria-hidden="true">
             {expanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
           </span>
         </button>
@@ -113,7 +113,7 @@ export function NavigationItem({
       {Icon && (
         <Icon
           size={19}
-          className={cn('shrink-0', isActive ? 'text-blue-600' : 'text-slate-500 group-hover:text-slate-700')}
+          className={cn('shrink-0', isActive ? 'text-white' : 'text-purple-200/80 group-hover:text-white')}
         />
       )}
       <span className={cn('min-w-0 flex-1 truncate', collapsed && 'lg:hidden')}>{item.label}</span>
