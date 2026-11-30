@@ -523,6 +523,12 @@ export const SUPER_ADMIN_NAVIGATION_SECTIONS: NavigationSectionConfig[] = [
         permission: "platform.tenants.view",
       },
       {
+        label: "Payments",
+        path: "/super-admin/payments",
+        icon: Receipt,
+        permission: "platform.tenants.view",
+      },
+      {
         label: "Platform Users",
         path: "/super-admin/users",
         icon: Users,

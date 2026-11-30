@@ -6,9 +6,11 @@ export const platformKeys = {
   foundation: ['platform', 'foundation'] as const,
   support: ['platform', 'support'] as const,
   maintenance: ['platform', 'maintenance'] as const,
+  payments: ['platform', 'payments'] as const,
 };
 export function usePlatformFoundation() { return useQuery({ queryKey: platformKeys.foundation, queryFn: platformService.getFoundation }); }
-export function usePlatformMutation<TInput, TResult>(mutationFn: (input: TInput) => Promise<TResult>) { const client = useQueryClient(); return useMutation({ mutationFn, onSuccess: () => { void client.invalidateQueries({ queryKey: platformKeys.foundation }); void client.invalidateQueries({ queryKey: platformKeys.maintenance }); } }); }
+export function usePlatformPayments() { return useQuery({ queryKey: platformKeys.payments, queryFn: platformService.listPayments }); }
+export function usePlatformMutation<TInput, TResult>(mutationFn: (input: TInput) => Promise<TResult>) { const client = useQueryClient(); return useMutation({ mutationFn, onSuccess: () => { void client.invalidateQueries({ queryKey: platformKeys.foundation }); void client.invalidateQueries({ queryKey: platformKeys.maintenance }); void client.invalidateQueries({ queryKey: platformKeys.payments }); } }); }
 export function usePlatformMaintenance() {
   const client = useQueryClient();
   const query = useQuery({ queryKey: platformKeys.maintenance, queryFn: () => platformService.getMaintenance() });

@@ -8,6 +8,7 @@ import type {
   InvoicePaymentStatus,
   PlatformFoundation,
   PlatformMaintenanceDetail,
+  PlatformPaymentRecord,
   PlatformSettings,
   PlatformTenant,
   PlatformTenantInput,
@@ -17,6 +18,7 @@ import type {
 } from '@/features/platform/types/platform';
 import { expandModuleDependencies, tenantEntitlementService, type TenantModule } from '@/core/tenant/tenantEntitlements';
 import { registerObject } from '@/core/persistence/stateRegistry';
+import { registerMockPlatformUser } from '@/core/auth/mocks/auth';
 import { APP_CONSTANTS } from '@/shared/constants/appConstants';
 
 const store = structuredClone(mockPlatformFoundation);
@@ -266,6 +268,36 @@ export const platformService = {
       return structuredClone(replaceTenantFromApi(data));
     }
     await wait(); normalizeStore(); const tenant = store.tenants.find((row) => row.id === tenantId); return tenant ? structuredClone(tenant) : null;
+  },
+
+  async listPayments(): Promise<PlatformPaymentRecord[]> {
+    if (isBackendEnabled()) {
+      const { data } = await apiClient.get<PlatformPaymentRecord[]>('/platform/payments');
+      return data;
+    }
+    await wait();
+    const recorded = store.payments ?? [];
+    const recordedTenants = new Set(recorded.map((payment) => payment.tenantId));
+    const legacy = store.tenants.flatMap((tenant) => {
+      const payment = tenant.onboarding?.payment;
+      if (!payment?.paidAmount || recordedTenants.has(tenant.id)) return [];
+      return [{
+        id: `legacy-${tenant.id}`,
+        tenantId: tenant.id,
+        tenantName: tenant.name,
+        invoiceNumber: tenant.onboarding?.invoice?.invoiceNumber,
+        currency: tenant.revenue.currency,
+        amount: payment.paidAmount,
+        status: payment.status,
+        paymentMethod: payment.paymentMethod ?? 'Bank Transfer',
+        paymentDate: payment.paidAt ?? tenant.updatedAt,
+        transactionReference: payment.transactionReference ?? 'N/A',
+        notes: payment.notes ?? '',
+        confirmedBy: payment.confirmedBy,
+        recordedAt: tenant.updatedAt,
+      } satisfies PlatformPaymentRecord];
+    });
+    return structuredClone([...recorded, ...legacy].sort((a, b) => b.recordedAt.localeCompare(a.recordedAt)));
   },
 
   async createTenant(input: PlatformTenantInput) {
@@ -521,6 +553,21 @@ export const platformService = {
     if (!tenant) throw new Error('Tenant not found.');
     if (input.paidAmount <= 0) throw new Error('Enter a valid positive payment amount.');
 
+    const previousPayment = tenant.onboarding?.payment;
+    if (previousPayment?.paidAmount && !(store.payments ?? []).some((payment) => payment.tenantId === tenantId)) {
+      store.payments ??= [];
+      store.payments.push({
+        id: `legacy-${tenant.id}`, tenantId, tenantName: tenant.name,
+        invoiceNumber: tenant.onboarding?.invoice?.invoiceNumber,
+        currency: tenant.revenue.currency, amount: previousPayment.paidAmount,
+        status: previousPayment.status, paymentMethod: previousPayment.paymentMethod ?? 'Bank Transfer',
+        paymentDate: previousPayment.paidAt ?? tenant.updatedAt,
+        transactionReference: previousPayment.transactionReference ?? 'N/A',
+        notes: previousPayment.notes ?? '', confirmedBy: previousPayment.confirmedBy,
+        recordedAt: tenant.updatedAt,
+      });
+    }
+
     const totalDue = tenant.onboarding?.invoice?.totalAmount ?? (tenant.revenue?.amount ?? 0);
     const paymentStatus: InvoicePaymentStatus = input.paidAmount >= totalDue ? 'paid' : 'partially_paid';
 
@@ -541,6 +588,16 @@ export const platformService = {
       tenant.onboarding.invoice.status = paymentStatus;
     }
     tenant.updatedAt = new Date().toISOString();
+    store.payments ??= [];
+    store.payments.unshift({
+      id: id('payment'), tenantId: tenant.id, tenantName: tenant.name,
+      invoiceNumber: tenant.onboarding.invoice?.invoiceNumber,
+      currency: tenant.revenue.currency, amount: input.paidAmount,
+      status: paymentStatus, paymentMethod: input.paymentMethod,
+      paymentDate: input.paymentDate || tenant.updatedAt,
+      transactionReference: input.transactionReference, notes: input.notes ?? '',
+      confirmedBy: 'Super Admin', recordedAt: tenant.updatedAt,
+    });
     audit('Payment confirmed', tenant.id, tenant.name, `Payment of ${input.paidAmount} recorded (${paymentStatus.toUpperCase()}, Ref: ${input.transactionReference}).`);
     return structuredClone(tenant);
   },
@@ -637,6 +694,7 @@ export const platformService = {
     if (isBackendEnabled()) {
       await apiClient.delete(`/platform/tenants/${encodeURIComponent(tenantId)}`);
       store.tenants = store.tenants.filter((row) => row.id !== tenantId);
+      store.payments = store.payments?.filter((payment) => payment.tenantId !== tenantId);
       tenantEntitlementService.delete(tenantId);
       return { success: true };
     }
@@ -648,6 +706,7 @@ export const platformService = {
       throw new Error('A company must be suspended before it can be deleted.');
     }
     store.tenants.splice(index, 1);
+    store.payments = store.payments?.filter((payment) => payment.tenantId !== tenantId);
     tenantEntitlementService.delete(tenantId);
     audit('Tenant deleted', tenantId, tenant.name, `Company ${tenant.name} was permanently deleted after being suspended.`);
     return { success: true };
@@ -670,9 +729,11 @@ export const platformService = {
         ? await apiClient.put<PlatformFoundation['users'][number]>(`/platform/users/${encodeURIComponent(userId)}`, input)
         : await apiClient.post<PlatformFoundation['users'][number]>('/platform/users', input);
       const saved = response.data;
+      const storedUser = { ...saved };
+      delete storedUser.temporaryPassword;
       const index = store.users.findIndex((row) => row.id === saved.id);
-      if (index >= 0) store.users[index] = saved;
-      else store.users.unshift(saved);
+      if (index >= 0) store.users[index] = storedUser;
+      else store.users.unshift(storedUser);
       return structuredClone(saved);
     }
     await wait();
@@ -703,7 +764,10 @@ export const platformService = {
     if (current) Object.assign(current, { name: input.name, email: input.email, role: input.role, status: input.status, permissions, lastActiveAt: new Date().toISOString() });
     else store.users.unshift(user);
     audit(userId ? 'Platform user updated' : 'Platform user created', user.id, user.name, `Platform user ${user.email} saved.`);
-    return structuredClone(user);
+    if (current) return structuredClone(user);
+    const temporaryPassword = generateTemporaryPassword();
+    registerMockPlatformUser(user, temporaryPassword);
+    return { ...structuredClone(user), temporaryPassword };
   },
   async deleteUser(userId: string) {
     if (isBackendEnabled()) {

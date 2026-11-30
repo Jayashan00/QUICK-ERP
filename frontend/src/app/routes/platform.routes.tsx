@@ -14,6 +14,7 @@ const platformPage = <K extends keyof typeof import('@/features/platform')>(name
 
 const PlatformDashboardPage = platformPage('PlatformDashboardPage');
 const TenantsPage = platformPage('TenantsPage');
+const PlatformPaymentsPage = platformPage('PlatformPaymentsPage');
 const TenantDetailPage = platformPage('TenantDetailPage');
 const PlatformSettingsPage = platformPage('PlatformSettingsPage');
 const PlatformUsersPage = platformPage('PlatformUsersPage');
@@ -30,6 +31,7 @@ export const superAdminRoutes: RouteObject = {
     { index: true, element: <Navigate to="/super-admin/dashboard" replace /> },
     { path: 'dashboard', element: <RequirePermission permission={PLATFORM_PERMISSIONS.SUPER_ADMIN.DASHBOARD_VIEW}><PlatformDashboardPage /></RequirePermission> },
     { path: 'tenants', element: <RequirePermission permission={PLATFORM_PERMISSIONS.SUPER_ADMIN.TENANTS_VIEW}><TenantsPage /></RequirePermission> },
+    { path: 'payments', element: <RequirePermission permission={PLATFORM_PERMISSIONS.SUPER_ADMIN.TENANTS_VIEW}><PlatformPaymentsPage /></RequirePermission> },
     { path: 'tenants/:tenantId', element: <RequirePermission permission={PLATFORM_PERMISSIONS.SUPER_ADMIN.TENANTS_VIEW}><TenantDetailPage /></RequirePermission> },
     { path: 'settings', element: <RequirePermission permission={PLATFORM_PERMISSIONS.SUPER_ADMIN.SETTINGS_VIEW}><PlatformSettingsPage /></RequirePermission> },
     { path: 'users', element: <RequirePermission permission={PLATFORM_PERMISSIONS.SUPER_ADMIN.USERS_VIEW}><PlatformUsersPage /></RequirePermission> },
