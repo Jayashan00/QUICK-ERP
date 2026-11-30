@@ -53,22 +53,22 @@ export function UserMenu({ area }: UserMenuProps) {
     <div className="relative" ref={ref}>
       <button
         type="button"
-        className="flex h-10 min-w-10 items-center gap-2 rounded-lg border border-transparent px-1.5 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 sm:border-slate-200 sm:pr-2.5"
+        className="flex h-10 min-w-10 items-center gap-2.5 rounded-xl border border-transparent px-1.5 text-left transition-all hover:bg-slate-100/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-2"
         aria-label={`Open user menu for ${user.name}`}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
       >
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">{initials}</span>
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#6d28d9] text-xs font-bold text-white shadow-xs">{initials}</span>
         <span className="hidden min-w-0 lg:block">
           <span className="block max-w-32 truncate text-sm font-semibold text-slate-900">{user.name}</span>
-          <span className="block max-w-32 truncate text-[11px] text-slate-500">{user.roleName}</span>
+          <span className="block max-w-32 truncate text-[11px] font-medium text-slate-600">{user.roleName}</span>
         </span>
-        <ChevronDown size={14} className="hidden shrink-0 text-slate-400 lg:block" />
+        <ChevronDown size={14} className="hidden shrink-0 text-slate-500 lg:block" />
       </button>
 
       {open && (
-        <div role="menu" className="absolute right-0 top-[calc(100%+8px)] z-50 w-64 overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
+        <div role="menu" className="glass-popover absolute right-0 top-[calc(100%+8px)] z-50 w-64 overflow-hidden rounded-2xl p-1.5">
           <div className="px-3 py-2.5">
             <div className="truncate text-sm font-semibold text-slate-900">{user.name}</div>
             <div className="mt-0.5 truncate text-xs text-slate-500">{user.email}</div>

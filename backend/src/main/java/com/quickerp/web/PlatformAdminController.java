@@ -22,6 +22,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.sql.*;
+import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
@@ -78,6 +79,13 @@ public class PlatformAdminController {
             String paymentDate, String notes) {
     }
 
+    public record PlatformPaymentRecord(
+            String id, String tenantId, String tenantName, String invoiceNumber,
+            String currency, double amount, String status, String paymentMethod,
+            String paymentDate, String transactionReference, String notes,
+            String confirmedBy, String recordedAt) {
+    }
+
     public record SetStatusRequest(String status) {
     }
 
@@ -108,13 +116,16 @@ public class PlatformAdminController {
 
     public record PlatformUserResponse(
             String id, String name, String email, String role, List<String> permissions,
-            String status, String lastActiveAt, boolean isSeed, boolean invitationSent) {
+            String status, String lastActiveAt, boolean isSeed, boolean invitationSent,
+            String temporaryPassword) {
     }
 
     // ---------------------------------------------------------------- fields
 
     private static final List<String> VALID_STATUSES = List.of("pending", "active", "suspended", "expired");
-    private static final List<String> VALID_PLANS = List.of("starter", "business", "enterprise", "custom");
+    private static final List<String> VALID_PLANS = SubscriptionPlanCatalog.NAMES;
+    private static final String TEMPORARY_PASSWORD_CHARACTERS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+    private static final SecureRandom PASSWORD_RANDOM = new SecureRandom();
 
     private final DataSource dataSource;
     private final ObjectMapper mapper;
@@ -122,15 +133,18 @@ public class PlatformAdminController {
     private final MaintenanceService maintenanceService;
     private final PasswordResetService passwordResetService;
     private final ProvisioningService provisioningService;
+    private final PasswordHasher passwordHasher;
 
     public PlatformAdminController(DataSource dataSource, ObjectMapper mapper, Db db, MaintenanceService maintenanceService,
-                                   PasswordResetService passwordResetService, ProvisioningService provisioningService) {
+                                   PasswordResetService passwordResetService, ProvisioningService provisioningService,
+                                   PasswordHasher passwordHasher) {
         this.dataSource = dataSource;
         this.mapper = mapper;
         this.db = db;
         this.maintenanceService = maintenanceService;
         this.passwordResetService = passwordResetService;
         this.provisioningService = provisioningService;
+        this.passwordHasher = passwordHasher;
     }
 
     // ---------------------------------------------------------------- helpers
@@ -154,6 +168,14 @@ public class PlatformAdminController {
                 ? List.of("*")
                 : List.of("platform.support.view", "platform.support.create", "platform.support.edit",
                         "platform.support.delete", "platform.support.configure");
+    }
+
+    private static String generateTemporaryPassword() {
+        StringBuilder password = new StringBuilder(16);
+        for (int i = 0; i < 16; i++) {
+            password.append(TEMPORARY_PASSWORD_CHARACTERS.charAt(PASSWORD_RANDOM.nextInt(TEMPORARY_PASSWORD_CHARACTERS.length())));
+        }
+        return password.toString();
     }
 
     private PlatformUserRequest validatePlatformUser(PlatformUserRequest body) {
@@ -181,7 +203,7 @@ public class PlatformAdminController {
                 rows.getString("id"), profile.path("name").asText(rows.getString("email")), rows.getString("email"),
                 role, platformPermissions(role), rows.getString("status"),
                 (lastActive != null ? lastActive : created).toInstant().toString(),
-                "usr-superadmin".equals(rows.getString("id")), invitationSent);
+                "usr-superadmin".equals(rows.getString("id")), invitationSent, null);
     }
 
     private PlatformUserResponse findPlatformUser(Connection connection, String userId, boolean invitationSent) throws SQLException {
@@ -240,12 +262,7 @@ public class PlatformAdminController {
         JsonNode admin = profile.path("admin").isMissingNode() ? mapper.createObjectNode() : profile.path("admin");
 
         if (conn != null) {
-            JsonNode limits = entitlements.path("limits");
-            boolean includeAdmin = limits.path("includeAdminInUserLimit").asBoolean(false);
-            String adminEmail = admin.path("email").asText(null);
-            long userCount = includeAdmin
-                    ? Sql.queryLong(conn, "SELECT COUNT(*) FROM app_users WHERE tenant_id = ? AND super_admin = FALSE AND status <> 'inactive'", id)
-                    : Sql.queryLong(conn, "SELECT COUNT(*) FROM app_users WHERE tenant_id = ? AND super_admin = FALSE AND status <> 'inactive' AND role_id <> 'role-001' AND (email <> CAST(? AS text) OR CAST(? AS text) IS NULL)", id, adminEmail, adminEmail);
+            long userCount = TenantUsageMetrics.currentUsers(conn, id, entitlements, admin);
             ObjectNode usage = entitlements.path("usage").isObject()
                     ? (ObjectNode) entitlements.path("usage")
                     : entitlements.putObject("usage");
@@ -281,12 +298,7 @@ public class PlatformAdminController {
         JsonNode admin = profile.path("admin").isMissingNode() ? mapper.createObjectNode() : profile.path("admin");
 
         if (conn != null) {
-            JsonNode limits = entitlements.path("limits");
-            boolean includeAdmin = limits.path("includeAdminInUserLimit").asBoolean(false);
-            String adminEmail = admin.path("email").asText(null);
-            long userCount = includeAdmin
-                    ? Sql.queryLong(conn, "SELECT COUNT(*) FROM app_users WHERE tenant_id = ? AND super_admin = FALSE AND status <> 'inactive'", id)
-                    : Sql.queryLong(conn, "SELECT COUNT(*) FROM app_users WHERE tenant_id = ? AND super_admin = FALSE AND status <> 'inactive' AND role_id <> 'role-001' AND (email <> CAST(? AS text) OR CAST(? AS text) IS NULL)", id, adminEmail, adminEmail);
+            long userCount = TenantUsageMetrics.currentUsers(conn, id, entitlements, admin);
             ObjectNode usage = entitlements.path("usage").isObject()
                     ? (ObjectNode) entitlements.path("usage")
                     : entitlements.putObject("usage");
@@ -333,6 +345,8 @@ public class PlatformAdminController {
         requireSuperAdmin(principal);
         PlatformUserRequest body = validatePlatformUser(rawBody);
         String userId = "platform-user-" + UUID.randomUUID().toString().substring(0, 8);
+        String temporaryPassword = generateTemporaryPassword();
+        String passwordHash = passwordHasher.hash(temporaryPassword);
         PlatformUserResponse created = db.tx(connection -> {
             if (Sql.queryLong(connection, "SELECT COUNT(*) FROM app_users WHERE lower(email) = ?", body.email()) > 0) {
                 throw ApiException.conflict("A login account already uses this email address.");
@@ -347,20 +361,24 @@ public class PlatformAdminController {
             profile.put("createdAt", Instant.now().toString());
             profile.put("updatedAt", Instant.now().toString());
             Sql.update(connection,
-                    "INSERT INTO app_users (id, tenant_id, email, password_hash, status, super_admin, role_id, profile) "
-                            + "VALUES (?, 'platform', ?, NULL, ?, TRUE, ?, CAST(? AS jsonb))",
-                    userId, body.email(), body.status(), platformRoleId(body.role()), Sql.writeJson(mapper, profile));
+                    "INSERT INTO app_users (id, tenant_id, email, password_hash, status, super_admin, role_id, profile, password_changed_at) "
+                            + "VALUES (?, 'platform', ?, ?, ?, TRUE, ?, CAST(? AS jsonb), now())",
+                    userId, body.email(), passwordHash, body.status(), platformRoleId(body.role()), Sql.writeJson(mapper, profile));
             recordPlatformAudit(connection, principal, "Platform user created", userId,
                     "Platform user " + body.email() + " was created with the " + body.role() + " role.");
             return findPlatformUser(connection, userId, false);
         });
-        if (!"active".equals(body.status())) return created;
+        if (!"active".equals(body.status())) {
+            return new PlatformUserResponse(created.id(), created.name(), created.email(), created.role(), created.permissions(),
+                    created.status(), created.lastActiveAt(), created.isSeed(), false, temporaryPassword);
+        }
         try {
             passwordResetService.invite(userId);
             return new PlatformUserResponse(created.id(), created.name(), created.email(), created.role(), created.permissions(),
-                    created.status(), created.lastActiveAt(), created.isSeed(), true);
+                    created.status(), created.lastActiveAt(), created.isSeed(), true, temporaryPassword);
         } catch (RuntimeException emailFailure) {
-            return created;
+            return new PlatformUserResponse(created.id(), created.name(), created.email(), created.role(), created.permissions(),
+                    created.status(), created.lastActiveAt(), created.isSeed(), false, temporaryPassword);
         }
     }
 
@@ -900,6 +918,33 @@ public class PlatformAdminController {
         });
     }
 
+    // ---------------------------------------------------------------- GET /platform/payments
+
+    @GetMapping("/payments")
+    public List<PlatformPaymentRecord> listPayments(HttpServletRequest request) {
+        requireSuperAdmin(AuthInterceptor.principal(request));
+        return db.snapshot(conn -> {
+            List<PlatformPaymentRecord> payments = new ArrayList<>();
+            String sql = "SELECT p.id, p.tenant_id, t.name AS tenant_name, p.invoice_number, " +
+                    "p.currency, p.amount, p.status, p.payment_method, p.payment_date, " +
+                    "p.transaction_reference, p.notes, p.confirmed_by, p.recorded_at " +
+                    "FROM platform_payment_records p JOIN tenants t ON t.id = p.tenant_id " +
+                    "ORDER BY p.recorded_at DESC, p.id DESC";
+            try (PreparedStatement stmt = conn.prepareStatement(sql);
+                 ResultSet rs = stmt.executeQuery()) {
+                while (rs.next()) {
+                    payments.add(new PlatformPaymentRecord(
+                            rs.getString("id"), rs.getString("tenant_id"), rs.getString("tenant_name"),
+                            rs.getString("invoice_number"), rs.getString("currency"), rs.getDouble("amount"),
+                            rs.getString("status"), rs.getString("payment_method"), rs.getString("payment_date"),
+                            rs.getString("transaction_reference"), rs.getString("notes"),
+                            rs.getString("confirmed_by"), rs.getTimestamp("recorded_at").toInstant().toString()));
+                }
+            }
+            return payments;
+        });
+    }
+
     // ---------------------------------------------------------------- POST /platform/tenants/{tenantId}/payment/confirm
 
     @PostMapping("/tenants/{tenantId}/payment/confirm")
@@ -945,6 +990,18 @@ public class PlatformAdminController {
 
             Sql.update(conn, "UPDATE tenants SET profile = CAST(? AS jsonb), updated_at = now() WHERE id = ?",
                     Sql.writeJson(mapper, profile), tenantId);
+
+            Sql.update(conn, "INSERT INTO platform_payment_records " +
+                            "(id, tenant_id, invoice_number, currency, amount, status, payment_method, " +
+                            "payment_date, transaction_reference, notes, confirmed_by) " +
+                            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "payment-" + UUID.randomUUID(), tenantId,
+                    Sql.text(onboarding.path("invoice"), "invoiceNumber"),
+                    Sql.text(profile.path("revenue"), "currency") != null
+                            ? Sql.text(profile.path("revenue"), "currency") : "LKR",
+                    body.paidAmount(), paymentStatus, paymentNode.path("paymentMethod").asText(),
+                    paymentNode.path("paidAt").asText(), paymentNode.path("transactionReference").asText(),
+                    paymentNode.path("notes").asText(), principal.email());
 
             syncPlatformFoundation(conn, tenantId, profile);
             recordPlatformAudit(conn, principal, "Payment confirmed", tenantId,

@@ -1,14 +1,13 @@
 import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertTriangle, Clock, ShieldCheck, History, CheckCircle2 } from 'lucide-react';
+import { AlertTriangle, BellRing, Clock, Globe, History, CheckCircle2, ShieldCheck } from 'lucide-react';
 import { platformSettingsSchema, maintenanceSchema } from '@/features/platform/schemas/platformSchemas';
 import type { PlatformSettings } from '@/features/platform/types/platform';
 import { platformService } from '@/features/platform/services/platformService';
 import { usePlatformFoundation, usePlatformMutation, usePlatformMaintenance } from '@/features/platform/hooks/usePlatformFoundation';
 import { PageContainer } from '@/shared/components/layout/PageContainer';
 import { PageHeader } from '@/shared/components/layout/PageHeader';
-import { Card } from '@/shared/components/common/Card';
 import { FormField } from '@/shared/components/forms/FormField';
 import { TextInput } from '@/shared/components/forms/TextInput';
 import { Select } from '@/shared/components/forms/Select';
@@ -115,8 +114,16 @@ export function PlatformSettingsPage() {
 
       <div className="grid gap-6 xl:grid-cols-2">
         {/* Platform Identity */}
-        <Card>
-          <h2 className="mb-4 font-semibold text-slate-900">Platform identity</h2>
+        <section className="glass-card rounded-2xl p-6">
+          <div className="mb-5 flex items-center gap-3">
+            <span className="flex size-10 items-center justify-center rounded-xl bg-purple-100 text-[#6d28d9]">
+              <Globe size={18} />
+            </span>
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">Platform Identity</h2>
+              <p className="text-xs text-slate-600">Branding, support contact, and default currency.</p>
+            </div>
+          </div>
           <form
             className="space-y-4"
             onSubmit={settings.handleSubmit(async (value) => {
@@ -128,17 +135,23 @@ export function PlatformSettingsPage() {
               }
             })}
           >
-            {(['displayName', 'supportEmail', 'domain'] as const).map((name) => (
+            {(
+              [
+                { name: 'displayName', label: 'Display Name' },
+                { name: 'supportEmail', label: 'Support Email' },
+                { name: 'domain', label: 'Domain' },
+              ] as const
+            ).map((field) => (
               <FormField
-                key={name}
-                label={name.replace(/([A-Z])/g, ' $1')}
-                error={settings.formState.errors[name]?.message}
+                key={field.name}
+                label={field.label}
+                error={settings.formState.errors[field.name]?.message}
               >
-                <TextInput {...settings.register(name)} />
+                <TextInput {...settings.register(field.name)} />
               </FormField>
             ))}
             <FormField
-              label="System base currency"
+              label="System Base Currency"
               error={settings.formState.errors.baseCurrency?.message}
             >
               <Select
@@ -149,27 +162,43 @@ export function PlatformSettingsPage() {
                 ]}
               />
             </FormField>
-            <Button type="submit" isLoading={saveSettings.isPending}>
-              Save settings
-            </Button>
+            <div className="pt-2">
+              <Button
+                type="submit"
+                isLoading={saveSettings.isPending}
+                className="rounded-xl bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white shadow-md shadow-purple-500/20 hover:from-[#7c3aed] hover:to-[#5b21b6]"
+              >
+                Save Settings
+              </Button>
+            </div>
           </form>
-        </Card>
+        </section>
 
         {/* Real Backend Maintenance Mode Control */}
-        <Card
-          className={
+        <section
+          className={`glass-card rounded-2xl p-6 ${
             isActive
-              ? 'border-red-300 bg-red-50/40 ring-1 ring-red-200'
+              ? 'border-red-300/90 bg-red-50/50 ring-1 ring-red-200'
               : isEnabled
-                ? 'border-amber-300 bg-amber-50/40 ring-1 ring-amber-200'
-                : 'border-slate-200'
-          }
+                ? 'border-amber-300/90 bg-amber-50/50 ring-1 ring-amber-200'
+                : ''
+          }`}
         >
-          <div className="flex items-center justify-between">
-            <h2 className="font-semibold text-slate-900 flex items-center gap-2">
-              <ShieldCheck className="size-5 text-blue-600" />
-              Platform Maintenance Mode
-            </h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span
+                className={`flex size-10 items-center justify-center rounded-xl ${
+                  isActive
+                    ? 'bg-rose-100 text-rose-700'
+                    : isEnabled
+                      ? 'bg-amber-100 text-amber-700'
+                      : 'bg-emerald-100 text-emerald-700'
+                }`}
+              >
+                <ShieldCheck size={18} />
+              </span>
+              <h2 className="text-base font-semibold text-slate-900">Platform Maintenance Mode</h2>
+            </div>
             {isActive ? (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-red-100 px-3 py-1 text-xs font-semibold text-red-800 ring-1 ring-red-600/20">
                 <span className="size-2 rounded-full bg-red-600 animate-pulse" />
@@ -264,44 +293,44 @@ export function PlatformSettingsPage() {
               )}
             </div>
           </form>
-        </Card>
+        </section>
       </div>
 
       {/* Maintenance Mode Audit History Table */}
-      <Card className="mt-6">
-        <div className="flex items-center justify-between mb-3">
+      <section className="glass-card mt-6 rounded-2xl p-6">
+        <div className="mb-4 flex items-center gap-3">
+          <span className="flex size-9 items-center justify-center rounded-xl bg-purple-100 text-[#6d28d9]">
+            <History size={17} />
+          </span>
           <div>
-            <h2 className="font-semibold text-slate-900 flex items-center gap-2">
-              <History className="size-4 text-slate-500" />
-              Maintenance Mode Audit History
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
+            <h2 className="text-base font-semibold text-slate-900">Maintenance Mode Audit History</h2>
+            <p className="text-xs text-slate-600">
               Permanent immutable log of who modified platform maintenance mode and when.
             </p>
           </div>
         </div>
 
         {auditLogs.length > 0 ? (
-          <div className="overflow-x-auto rounded-lg border border-slate-200">
+          <div className="overflow-x-auto rounded-xl border border-slate-200/80 bg-white/70">
             <table className="w-full text-left text-xs text-slate-600">
-              <thead className="border-b border-slate-200 bg-slate-50 font-medium text-slate-700">
+              <thead className="border-b border-slate-200/80 bg-slate-50/80 font-semibold text-slate-700">
                 <tr>
-                  <th className="px-4 py-2.5">Date & Time</th>
-                  <th className="px-4 py-2.5">Action</th>
-                  <th className="px-4 py-2.5">Performed By</th>
-                  <th className="px-4 py-2.5">Scope / Schedule</th>
-                  <th className="px-4 py-2.5">Message</th>
+                  <th className="px-4 py-3">Date &amp; Time</th>
+                  <th className="px-4 py-3">Action</th>
+                  <th className="px-4 py-3">Performed By</th>
+                  <th className="px-4 py-3">Scope / Schedule</th>
+                  <th className="px-4 py-3">Message</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-200/60">
                 {auditLogs.map((log) => (
-                  <tr key={log.id} className="hover:bg-slate-50/70 transition">
-                    <td className="whitespace-nowrap px-4 py-2.5 font-medium text-slate-900">
+                  <tr key={log.id} className="transition hover:bg-purple-50/40">
+                    <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-900">
                       {new Date(log.createdAt).toLocaleString()}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-2.5">
+                    <td className="whitespace-nowrap px-4 py-3">
                       <span
-                        className={`inline-flex items-center rounded-full px-2 py-0.5 font-semibold ${
+                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-semibold ${
                           log.action === 'ENABLE'
                             ? 'bg-red-100 text-red-700'
                             : log.action === 'SCHEDULE'
@@ -312,8 +341,8 @@ export function PlatformSettingsPage() {
                         {log.action}
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-2.5 text-slate-700">{log.actorEmail || 'Super Admin'}</td>
-                    <td className="whitespace-nowrap px-4 py-2.5 text-slate-500">
+                    <td className="whitespace-nowrap px-4 py-3 text-slate-700">{log.actorEmail || 'Super Admin'}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-slate-600">
                       {log.startAt || log.endAt ? (
                         <span>
                           {log.startAt ? new Date(log.startAt).toLocaleString() : 'Immediate'} &rarr;{' '}
@@ -323,7 +352,7 @@ export function PlatformSettingsPage() {
                         'Immediate / Open-ended'
                       )}
                     </td>
-                    <td className="px-4 py-2.5 text-slate-600 truncate max-w-xs" title={log.message}>
+                    <td className="max-w-xs truncate px-4 py-3 text-slate-700" title={log.message}>
                       {log.message || '—'}
                     </td>
                   </tr>
@@ -332,19 +361,26 @@ export function PlatformSettingsPage() {
             </table>
           </div>
         ) : (
-          <p className="rounded-lg border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500">
+          <p className="rounded-xl border border-dashed border-slate-200 bg-white/50 p-6 text-center text-xs text-slate-600">
             No maintenance lifecycle events recorded yet.
           </p>
         )}
-      </Card>
+      </section>
 
       {/* Renewal Reminders */}
-      <Card className="mt-6">
-        <h2 className="font-semibold text-slate-900">Renewal reminders</h2>
-        <p className="mt-1 text-sm text-slate-500">Tenants renewing within the next 7 days.</p>
-        <div className="mt-4 space-y-2">
+      <section className="glass-card mt-6 rounded-2xl p-6">
+        <div className="flex items-center gap-3">
+          <span className="flex size-9 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+            <BellRing size={17} />
+          </span>
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">Renewal Reminders</h2>
+            <p className="text-xs text-slate-600">Tenants renewing within the next 7 days.</p>
+          </div>
+        </div>
+        <div className="mt-4 space-y-2.5">
           {(foundationQuery.data?.tenants.filter((tenant) => isRenewalWithinSevenDays(tenant.revenue.renewalDate)) ?? []).map((tenant) => (
-            <div key={tenant.id} className="flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
+            <div key={tenant.id} className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3">
               <div>
                 <p className="text-sm font-semibold text-slate-900">{tenant.name}</p>
                 <p className="text-xs text-slate-600">{tenant.revenue.billingCycle} renewal on {tenant.revenue.renewalDate}</p>
@@ -353,10 +389,10 @@ export function PlatformSettingsPage() {
             </div>
           ))}
           {foundationQuery.data && !foundationQuery.data.tenants.some((tenant) => isRenewalWithinSevenDays(tenant.revenue.renewalDate)) && (
-            <p className="text-sm text-slate-500">No tenant renewals are due in the next 7 days.</p>
+            <p className="text-sm text-slate-600">No tenant renewals are due in the next 7 days.</p>
           )}
         </div>
-      </Card>
+      </section>
 
       {/* Confirmation Dialog */}
       <ConfirmDialog

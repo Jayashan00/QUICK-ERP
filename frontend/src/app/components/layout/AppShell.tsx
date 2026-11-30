@@ -104,13 +104,12 @@ export function AppShell({ children, navigationSections, area = 'tenant' }: AppS
   }, [mobileOpen]);
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="glass-ambient-bg min-h-screen">
       <Sidebar
         sections={routedSections}
         collapsed={collapsed}
         mobileOpen={mobileOpen}
         area={area}
-        onToggleCollapsed={toggleSidebar}
         onCloseMobile={closeMobileNav}
       />
 
@@ -120,9 +119,15 @@ export function AppShell({ children, navigationSections, area = 'tenant' }: AppS
           collapsed ? 'lg:ml-16' : 'lg:ml-64',
         )}
       >
-        <Header area={area} mobileOpen={mobileOpen} onToggleMobileNav={toggleMobileNav} />
+        <Header
+          area={area}
+          collapsed={collapsed}
+          mobileOpen={mobileOpen}
+          onToggleCollapsed={toggleSidebar}
+          onToggleMobileNav={toggleMobileNav}
+        />
         {area === 'tenant' && <OfflineBanner />}
-        <main className="min-w-0 flex-1 overflow-x-hidden bg-slate-50 px-4 py-5 sm:px-6 sm:py-6">
+        <main className="min-w-0 flex-1 overflow-x-hidden bg-transparent px-4 py-5 sm:px-6 sm:py-6">
           {children}
         </main>
       </div>

@@ -124,6 +124,8 @@ export interface PlatformUserRecord {
   lastActiveAt: string;
   isSeed?: boolean;
   invitationSent?: boolean;
+  /** Returned only when a new platform user is created. Never stored in the users list. */
+  temporaryPassword?: string;
 }
 
 export interface PlatformHealthCheck { id: string; service: string; status: 'operational' | 'degraded' | 'offline'; latencyMs: number; checkedAt: string; note: string }
@@ -167,6 +169,22 @@ export interface PlatformAuditEvent {
   createdAt: string;
 }
 
+export interface PlatformPaymentRecord {
+  id: string;
+  tenantId: string;
+  tenantName: string;
+  invoiceNumber?: string;
+  currency: string;
+  amount: number;
+  status: InvoicePaymentStatus;
+  paymentMethod: string;
+  paymentDate: string;
+  transactionReference: string;
+  notes: string;
+  confirmedBy?: string;
+  recordedAt: string;
+}
+
 export interface PlatformFoundation {
   tenants: PlatformTenant[];
   users: PlatformUserRecord[];
@@ -174,6 +192,7 @@ export interface PlatformFoundation {
   maintenance: PlatformMaintenance;
   settings: PlatformSettings;
   auditEvents: PlatformAuditEvent[];
+  payments?: PlatformPaymentRecord[];
 }
 
 export interface PlatformTenantInput {

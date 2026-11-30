@@ -50,7 +50,7 @@ export function NotificationsMenu({ area }: { area: 'tenant' | 'super-admin' }) 
         {unread > 0 && <span className="pointer-events-none absolute -right-0.5 -top-0.5 flex min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-4 text-white ring-2 ring-white">{unread > 99 ? '99+' : unread}</span>}
       </div>
       {open && (
-        <div className="absolute right-0 top-[calc(100%+8px)] z-50 w-[min(24rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
+        <div className="glass-popover absolute right-0 top-[calc(100%+8px)] z-50 w-[min(24rem,calc(100vw-2rem))] overflow-hidden rounded-2xl">
           <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
             <div><h2 className="text-sm font-semibold text-slate-900">Notifications</h2><p className="mt-0.5 text-xs text-slate-500">{unread ? `${unread} unread update${unread === 1 ? '' : 's'}` : 'You are all caught up'}</p></div>
             {unread > 0 && <button type="button" className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:text-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" onClick={() => void actions.markAllRead().then(() => appToast.success('All notifications marked as read.')).catch((error: unknown) => appToast.error(error instanceof Error ? error.message : 'Unable to update notifications.'))}><CheckCheck size={14} /> Mark all read</button>}

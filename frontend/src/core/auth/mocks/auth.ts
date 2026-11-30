@@ -1,4 +1,5 @@
 import { mockUsers } from './users';
+import type { PlatformUserRecord } from '@/features/platform/types/platform';
 
 const MOCK_PASSWORD = 'QuickERP123!';
 
@@ -13,6 +14,30 @@ export function verifyMockPassword(userId: string, password: string) {
 export function updateMockPassword(userId: string, password: string) {
   if (!(userId in mockCredentials)) throw new Error('Mock user not found.');
   mockCredentials[userId] = password;
+}
+
+export function registerMockPlatformUser(record: PlatformUserRecord, password: string) {
+  const nameParts = record.name.trim().split(/\s+/);
+  const now = new Date().toISOString();
+  mockUsers.push({
+    id: record.id,
+    name: record.name,
+    firstName: nameParts[0] ?? record.name,
+    lastName: nameParts.slice(1).join(' '),
+    slug: record.id,
+    email: record.email,
+    roleId: record.role === 'Platform Administrator' ? 'role-003' : 'role-platform-support',
+    roleName: record.role,
+    tenantId: 'platform',
+    allowedBranchIds: [],
+    branchIds: [],
+    defaultBranchId: '',
+    status: record.status,
+    isSuperAdmin: true,
+    createdAt: now,
+    updatedAt: now,
+  });
+  mockCredentials[record.id] = password;
 }
 
 export async function authenticateMockUser(email: string, password: string) {

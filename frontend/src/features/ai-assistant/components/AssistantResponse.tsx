@@ -1,8 +1,14 @@
-import { Bot, Database } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowUpRight, Check, CheckCircle2, ChevronDown, ChevronUp, Copy, Database, Info, Sparkles } from 'lucide-react';
 import type { AiSource } from '../types';
+import { AiStructuredResult } from './AiStructuredResult';
+import { AiActionPreview } from './AiActionPreview';
 
 type JsonRecord = Record<string, unknown>;
-type AnswerBlock = { type: 'text'; content: string } | { type: 'list'; items: string[] };
+type AnswerBlock =
+  | { type: 'heading'; content: string }
+  | { type: 'text'; content: string }
+  | { type: 'list'; items: string[] };
 
 const INTERNAL_FIELDS = new Set(['module', 'tool', 'tenantId', 'productId', 'items', 'count', 'returned', 'resource', 'label', 'greeting', 'help', 'sensitiveFieldsIncluded']);
 const TITLE_FIELDS = new Set(['name', 'legalName', 'title', 'subject', 'firstName', 'lastName', 'customer', 'reference', 'referenceNumber', 'ticketNumber', 'code']);
@@ -21,12 +27,18 @@ function humanize(value: string) {
     .trim();
 }
 
-function cleanInline(value: string) {
-  return value
-    .replace(/\*\*(.*?)\*\*/g, '$1')
-    .replace(/`([^`]+)`/g, '$1')
-    .replace(/^#{1,6}\s+/, '')
-    .trim();
+/** Safely renders **bold** and `code` inline tokens without HTML injection. */
+function renderInlineTokens(text: string) {
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return <strong key={idx} className="font-semibold text-slate-950">{part.slice(2, -2)}</strong>;
+    }
+    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+      return <code key={idx} className="rounded bg-blue-50/90 px-1.5 py-0.5 font-mono text-[12px] font-medium text-blue-800">{part.slice(1, -1)}</code>;
+    }
+    return part;
+  });
 }
 
 function answerBlocks(content: string): AnswerBlock[] {
@@ -39,9 +51,11 @@ function answerBlocks(content: string): AnswerBlock[] {
   content.split(/\r?\n/).forEach((rawLine) => {
     const line = rawLine.trim();
     if (!line) { flushText(); flushList(); return; }
+    const heading = line.match(/^#{1,6}\s+(.+)$/);
+    if (heading) { flushText(); flushList(); blocks.push({ type: 'heading', content: heading[1].trim() }); return; }
     const listed = line.match(/^(?:\d+[.)]|[-*])\s+(.+)$/);
-    if (listed) { flushText(); listItems.push(cleanInline(listed[1])); return; }
-    flushList(); textLines.push(cleanInline(line));
+    if (listed) { flushText(); listItems.push(listed[1].trim()); return; }
+    flushList(); textLines.push(line);
   });
   flushText(); flushList();
   return blocks;
@@ -49,19 +63,33 @@ function answerBlocks(content: string): AnswerBlock[] {
 
 function PlainAnswer({ content }: { content: string }) {
   return (
-    <div className="space-y-3">
-      {answerBlocks(content).map((block, blockIndex) => block.type === 'text' ? (
-        <p key={`text-${blockIndex}`} className="whitespace-pre-wrap text-sm leading-6 text-slate-700">{block.content}</p>
-      ) : (
-        <ol key={`list-${blockIndex}`} className="space-y-2">
-          {block.items.map((item, itemIndex) => (
-            <li key={`${itemIndex}-${item}`} className="flex gap-2.5 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5">
-              <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-blue-100 text-[11px] font-semibold text-blue-700">{itemIndex + 1}</span>
-              <span className="min-w-0 text-sm leading-5 text-slate-700">{item}</span>
-            </li>
-          ))}
-        </ol>
-      ))}
+    <div className="space-y-2.5">
+      {answerBlocks(content).map((block, blockIndex) => {
+        if (block.type === 'heading') {
+          return (
+            <h4 key={`heading-${blockIndex}`} className="pt-1 text-[13px] font-semibold tracking-tight text-slate-900">
+              {renderInlineTokens(block.content)}
+            </h4>
+          );
+        }
+        if (block.type === 'text') {
+          return (
+            <p key={`text-${blockIndex}`} className="whitespace-pre-wrap text-[14px] leading-6 text-slate-800">
+              {renderInlineTokens(block.content)}
+            </p>
+          );
+        }
+        return (
+          <ol key={`list-${blockIndex}`} className="space-y-2 pt-0.5">
+            {block.items.map((item, itemIndex) => (
+              <li key={`${itemIndex}-${item}`} className="flex items-start gap-2.5 rounded-xl border border-slate-200/70 bg-slate-50/60 px-3.5 py-2.5">
+                <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-blue-100 text-[11px] font-semibold text-blue-700">{itemIndex + 1}</span>
+                <span className="min-w-0 text-[13.5px] leading-5 text-slate-800">{renderInlineTokens(item)}</span>
+              </li>
+            ))}
+          </ol>
+        );
+      })}
     </div>
   );
 }
@@ -90,9 +118,9 @@ function recordTitle(record: JsonRecord, index: number) {
 
 function statusClasses(status: string) {
   const normalized = status.toLowerCase().replace(/_/g, ' ');
-  if (/(inactive|suspended|terminated|overdue|failed|offline)/.test(normalized)) return 'bg-red-50 text-red-700';
-  if (/(pending|leave|degraded|draft|partial)/.test(normalized)) return 'bg-amber-50 text-amber-700';
-  return 'bg-emerald-50 text-emerald-700';
+  if (/(inactive|suspended|terminated|overdue|failed|offline)/.test(normalized)) return 'bg-red-50 text-red-700 ring-1 ring-red-200/70';
+  if (/(pending|leave|degraded|draft|partial)/.test(normalized)) return 'bg-amber-50 text-amber-700 ring-1 ring-amber-200/70';
+  return 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70';
 }
 
 function RecordCard({ record, index }: { record: JsonRecord; index: number }) {
@@ -105,15 +133,15 @@ function RecordCard({ record, index }: { record: JsonRecord; index: number }) {
   const details = detailEntries(record);
 
   return (
-    <article className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm shadow-slate-200/40">
+    <article className="rounded-xl border border-slate-200/90 bg-white p-3.5 shadow-sm shadow-slate-200/40 transition hover:border-blue-200">
       <div className="flex items-start gap-3">
-        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-blue-50 text-xs font-semibold text-blue-700">{index + 1}</span>
+        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-blue-50 text-xs font-semibold text-blue-700 ring-1 ring-blue-100">{index + 1}</span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <h4 className="min-w-0 break-words text-sm font-semibold leading-5 text-slate-900">{title}</h4>
-            {status && <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${statusClasses(status)}`}>{displayValue(status)}</span>}
+            {status && <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${statusClasses(status)}`}>{displayValue(status)}</span>}
           </div>
-          {subtitles.length > 0 && <p className="mt-1 break-words text-xs leading-4 text-slate-500">{subtitles.join(' · ')}</p>}
+          {subtitles.length > 0 && <p className="mt-0.5 break-words text-xs leading-4 text-slate-400">{subtitles.join(' · ')}</p>}
         </div>
       </div>
 
@@ -121,8 +149,8 @@ function RecordCard({ record, index }: { record: JsonRecord; index: number }) {
         <dl className="mt-3 divide-y divide-slate-100 border-t border-slate-100">
           {details.map(([key, value]) => (
             <div key={key} className="grid grid-cols-[minmax(88px,0.42fr)_minmax(0,1fr)] gap-3 py-2 text-xs leading-5">
-              <dt className="font-medium text-slate-500">{humanize(key)}</dt>
-              <dd className="min-w-0 break-words text-slate-800">{displayValue(value)}</dd>
+              <dt className="font-medium text-slate-400">{humanize(key)}</dt>
+              <dd className="min-w-0 break-words font-medium tabular-nums text-slate-800">{displayValue(value)}</dd>
             </div>
           ))}
         </dl>
@@ -137,11 +165,11 @@ function SummaryGrid({ data }: { data: JsonRecord }) {
   );
   if (!entries.length) return null;
   return (
-    <dl className="grid grid-cols-2 gap-2">
+    <dl className="grid grid-cols-2 gap-2.5">
       {entries.map(([key, value]) => (
-        <div key={key} className="rounded-xl border border-slate-100 bg-slate-50 p-3">
-          <dt className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">{humanize(key)}</dt>
-          <dd className="mt-1 break-words text-sm font-semibold leading-5 text-slate-800">{displayValue(value)}</dd>
+        <div key={key} className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3">
+          <dt className="text-[10px] font-medium uppercase tracking-wider text-slate-400">{humanize(key)}</dt>
+          <dd className="mt-1 break-words text-base font-bold leading-5 tabular-nums text-slate-900">{displayValue(value)}</dd>
         </div>
       ))}
     </dl>
@@ -154,63 +182,198 @@ interface AssistantResponseProps {
   data?: unknown;
   suggestions?: string[];
   onSuggestion?: (question: string) => void;
+  avatarSrc?: string;
 }
 
-export function AssistantResponse({ content, source, data, suggestions = [], onSuggestion }: AssistantResponseProps) {
+export function AssistantResponse({ content, source, data, suggestions = [], onSuggestion, avatarSrc }: AssistantResponseProps) {
+  const [copied, setCopied] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [isOverflowing, setIsOverflowing] = useState(false);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const structured = isRecord(data) ? data : null;
+  const resultStatus = typeof structured?.status === 'string' ? structured.status : null;
+  const isKnowledge = structured?.operation === 'search_erp_knowledge' || structured?.operation === 'search_platform_knowledge';
+  const verifiedStructured = structured && typeof structured.operation === 'string';
   const items = structured && Array.isArray(structured.items) ? structured.items.filter(isRecord) : [];
   const isIntroduction = source?.tool === 'greeting' || source?.tool === 'capabilities';
-  const title = isIntroduction ? 'VYRO Assistant' : source ? humanize(source.tool) : 'Assistant Response';
   const fallbackUsed = content.includes('AI provider was temporarily unavailable');
+  const hasRealModule = Boolean(source?.module && source.module !== 'assistant');
+
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (!el) return;
+    const checkOverflow = () => {
+      setIsOverflowing(el.scrollHeight > 340);
+    };
+    checkOverflow();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(checkOverflow);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [content, data]);
+
+  const statusMeta = isIntroduction
+    ? { label: 'Ready to help', tone: 'text-slate-400', showCheck: false }
+    : resultStatus === 'ERROR'
+      ? { label: 'Operation unavailable', tone: 'text-red-600', showCheck: false }
+      : resultStatus === 'PARTIAL' || source?.tool === 'tool_limit'
+        ? { label: 'Partially verified', tone: 'text-amber-600', showCheck: false }
+        : resultStatus === 'EMPTY'
+          ? { label: 'No matching records', tone: 'text-slate-400', showCheck: false }
+          : resultStatus === 'SUCCESS' && isKnowledge
+            ? { label: 'Product knowledge', tone: 'text-blue-600', showCheck: true }
+            : resultStatus === 'SUCCESS'
+              ? { label: 'Verified ERP data', tone: 'text-emerald-600', showCheck: true }
+              : { label: '', tone: 'text-slate-400', showCheck: false };
+
+  const copyContent = () => {
+    if (!content || typeof navigator === 'undefined' || !navigator.clipboard) return;
+    void navigator.clipboard.writeText(content).then(() => {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    }).catch(() => {});
+  };
 
   return (
-    <div className="w-[96%] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <div className="flex items-center gap-3 border-b border-slate-100 px-4 py-3">
-        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-blue-50 text-blue-600"><Bot className="h-4 w-4" /></span>
-        <div className="min-w-0 flex-1">
-          <h3 className="truncate text-sm font-semibold text-slate-900">{title}</h3>
-          <p className="text-[11px] text-slate-500">{isIntroduction ? 'Here to help with your ERP' : 'Authorized ERP result'}</p>
+    <div className="group/card w-[96%] overflow-hidden rounded-2xl rounded-tl-sm border border-slate-200/80 bg-white shadow-sm shadow-slate-200/50">
+      <div className="flex items-center justify-between gap-2 px-4 pt-3.5 pb-1">
+        <div className="flex min-w-0 items-center gap-2.5">
+          {avatarSrc ? (
+            <img
+              src={avatarSrc}
+              alt="Sophiya"
+              className="h-7 w-7 shrink-0 rounded-full object-cover object-top ring-1 ring-blue-300/70"
+            />
+          ) : (
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-blue-600 text-[11px] font-bold text-white">S</span>
+          )}
+          <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <h3 className="text-xs font-semibold text-slate-900">Sophiya</h3>
+            {statusMeta.label && (
+              <>
+                <span className="text-slate-300" aria-hidden="true">·</span>
+                <span className={`inline-flex items-center gap-1 text-[11px] font-medium ${statusMeta.tone}`}>
+                  {statusMeta.showCheck && <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />}
+                  {statusMeta.label}
+                </span>
+              </>
+            )}
+          </div>
         </div>
-        {source?.module && !isIntroduction && <span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">{source.module}</span>}
+
+        <div className="flex items-center gap-1.5">
+          {hasRealModule && !isIntroduction && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-slate-100/80 px-2 py-0.5 text-[10px] font-medium capitalize text-slate-500">
+              <Database className="h-2.5 w-2.5 text-slate-400" />
+              {source!.module}
+            </span>
+          )}
+          {content && (
+            <button
+              type="button"
+              onClick={copyContent}
+              title="Copy response"
+              aria-label="Copy response"
+              className="rounded-lg p-1 text-slate-300 opacity-0 transition hover:bg-slate-100 hover:text-slate-600 group-hover/card:opacity-100 focus:opacity-100"
+            >
+              {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+            </button>
+          )}
+        </div>
       </div>
 
-      <div className="space-y-3 p-4">
-        {items.length > 0 ? (
-          <>
-            <p className="text-xs leading-5 text-slate-500">{items.length} record{items.length === 1 ? '' : 's'} found in your permitted scope.</p>
-            <div className="space-y-2.5">{items.map((item, index) => <RecordCard key={String(item.id ?? item.reference ?? index)} record={item} index={index} />)}</div>
-          </>
-        ) : (
-          <>
-            <PlainAnswer content={content} />
-            {structured && !isIntroduction && <SummaryGrid data={structured} />}
-          </>
+      <div className="space-y-3 px-4 pb-4 pt-2">
+        <div className="relative">
+          <div
+            ref={bodyRef}
+            className={`space-y-3 ${!expanded && isOverflowing ? 'max-h-[300px] overflow-hidden' : ''}`}
+          >
+            {verifiedStructured ? (
+              <>
+                <PlainAnswer content={content} />
+                {structured?.handoffOnly === true
+                  ? <AiActionPreview value={structured} />
+                  : isRecord(structured?.data)
+                    ? <SummaryGrid data={structured.data} />
+                    : <AiStructuredResult value={structured} />}
+              </>
+            ) : items.length > 0 ? (
+              <>
+                <p className="inline-flex items-center gap-1.5 rounded-full bg-slate-100/80 px-2.5 py-1 text-xs font-medium text-slate-600">
+                  <Info className="h-3.5 w-3.5 text-blue-600" />
+                  {items.length} record{items.length === 1 ? '' : 's'} found
+                </p>
+                <div className="space-y-2.5">
+                  {items.map((item, index) => (
+                    <RecordCard key={String(item.id ?? item.reference ?? index)} record={item} index={index} />
+                  ))}
+                </div>
+              </>
+            ) : (
+              <>
+                <PlainAnswer content={content} />
+                {structured && !isIntroduction && <SummaryGrid data={structured} />}
+              </>
+            )}
+          </div>
+
+          {!expanded && isOverflowing && (
+            <div
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-white via-white/90 to-transparent"
+              aria-hidden="true"
+            />
+          )}
+        </div>
+
+        {isOverflowing && (
+          <button
+            type="button"
+            onClick={() => setExpanded((prev) => !prev)}
+            aria-expanded={expanded}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-slate-50/80 px-3 py-1.5 text-xs font-semibold text-blue-700 transition hover:border-blue-300 hover:bg-blue-50"
+          >
+            {expanded ? (
+              <>
+                <ChevronUp className="h-3.5 w-3.5" />
+                Show less
+              </>
+            ) : (
+              <>
+                <ChevronDown className="h-3.5 w-3.5" />
+                See more
+              </>
+            )}
+          </button>
         )}
 
         {suggestions.length > 0 && onSuggestion && (
           <div className="border-t border-slate-100 pt-3">
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Example questions for your role</p>
-            <div className="grid gap-2">
+            <p className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              <Sparkles className="h-3 w-3 text-blue-600" />
+              Try asking Sophiya
+            </p>
+            <div className="grid gap-1.5">
               {suggestions.map((question) => (
-                <button key={question} type="button" onClick={() => onSuggestion(question)} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-left text-xs leading-5 text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700">
-                  {question}
+                <button
+                  key={question}
+                  type="button"
+                  onClick={() => onSuggestion(question)}
+                  className="group flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2 text-left text-xs leading-5 text-slate-700 transition hover:border-blue-300 hover:bg-blue-50/70 hover:text-blue-800"
+                >
+                  <span>{question}</span>
+                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-blue-600" />
                 </button>
               ))}
             </div>
           </div>
         )}
 
-        {fallbackUsed && <p className="rounded-lg bg-amber-50 px-3 py-2 text-[11px] leading-4 text-amber-700">Shown directly from authorized ERP data while the AI provider reconnects.</p>}
+        {fallbackUsed && (
+          <p className="rounded-xl border border-amber-200/70 bg-amber-50/70 px-3 py-2 text-[11px] leading-4 text-amber-800">
+            Shown directly from authorized ERP data while the AI provider reconnects.
+          </p>
+        )}
       </div>
-
-      {source && !isIntroduction && (
-        <div className="flex items-center gap-1.5 border-t border-slate-100 px-4 py-2.5 text-[10px] font-medium text-slate-400">
-          <Database className="h-3 w-3" />
-          <span className="capitalize">{source.module}</span>
-          <span aria-hidden="true">·</span>
-          <span>{title}</span>
-        </div>
-      )}
     </div>
   );
 }
