@@ -5,6 +5,7 @@ import com.quickerp.ai.AiModels.AccessContext;
 import com.quickerp.ai.AiModels.Intent;
 import com.quickerp.ai.AiAccessService;
 import com.quickerp.ai.data.ErpDataGateway;
+import com.quickerp.ai.platform.PlatformAiTools;
 import com.quickerp.core.ApiException;
 import com.quickerp.core.Principal;
 import com.quickerp.core.AuthService;
@@ -15,15 +16,25 @@ public final class AiToolDispatcher {
     private final ErpDataGateway gateway;
     private final AiAccessService access;
     private final AuthService auth;
+    private final PlatformAiTools platform;
     public AiToolDispatcher(AiToolRegistry registry, ErpDataGateway gateway) {
         this(registry, gateway, null, null);
     }
     public AiToolDispatcher(AiToolRegistry registry, ErpDataGateway gateway, AiAccessService access, AuthService auth) {
-        this.registry = registry; this.gateway = gateway; this.access = access; this.auth = auth;
+        this(registry, gateway, access, auth, null);
+    }
+    public AiToolDispatcher(AiToolRegistry registry, ErpDataGateway gateway, AiAccessService access, AuthService auth,
+                            PlatformAiTools platform) {
+        this.registry = registry; this.gateway = gateway; this.access = access; this.auth = auth; this.platform = platform;
     }
     public JsonNode execute(String name, JsonNode arguments, AccessContext scope) {
         registry.require(name);
         if (scope == null) throw ApiException.unauthorized("Sign in to use the assistant.");
+        if (!registry.available(scope).containsKey(name)) throw ApiException.forbidden("AI tool is unavailable in this scope.");
+        if (PlatformAiTools.NAMES.contains(name)) {
+            if (platform == null) throw ApiException.serviceUnavailable("platform_tool_unavailable", "Platform AI tools are unavailable.");
+            return platform.execute(name, arguments, scope);
+        }
         return gateway.executeStructured(name, arguments, scope);
     }
     public JsonNode execute(String name, JsonNode arguments, AccessContext original, Principal principal, String bearer) {

@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.quickerp.ai.data.ErpDataGateway;
+import com.quickerp.ai.AiModels.AccessContext;
+import com.quickerp.ai.platform.PlatformAiTools;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -17,17 +19,33 @@ public final class AiToolRegistry {
         Map<String, Tool> result = new LinkedHashMap<>();
         for (var operation : gateway.operations()) result.put(operation.name(),
                 new Tool(operation.name(), operation.description(), schema(operation.name())));
+        for (String name : PlatformAiTools.NAMES) result.put(name,
+                new Tool(name, platformDescription(name), schema(name)));
         this.tools = Map.copyOf(result);
     }
     public Map<String, Tool> all() { return tools; }
+    public Map<String, Tool> available(AccessContext scope) {
+        if (scope == null) return Map.of();
+        boolean platformScope = "platform".equals(scope.tenantId());
+        if (platformScope && !"role-003".equals(scope.roleId())) return Map.of();
+        Map<String, Tool> allowed = new LinkedHashMap<>();
+        tools.forEach((name, tool) -> {
+            if (PlatformAiTools.NAMES.contains(name) == platformScope) allowed.put(name, tool);
+        });
+        return Map.copyOf(allowed);
+    }
     public Tool require(String name) {
         Tool tool = tools.get(name);
         if (tool == null) throw com.quickerp.core.ApiException.validation("operation", "Unknown or unavailable AI tool.");
         return tool;
     }
     public ArrayNode geminiDeclarations() {
+        return declarations(tools);
+    }
+    public ArrayNode geminiDeclarations(AccessContext scope) { return declarations(available(scope)); }
+    private ArrayNode declarations(Map<String, Tool> selected) {
         ArrayNode declarations = mapper.createArrayNode();
-        tools.values().stream().sorted(java.util.Comparator.comparing(Tool::name)).forEach(tool ->
+        selected.values().stream().sorted(java.util.Comparator.comparing(Tool::name)).forEach(tool ->
                 declarations.addObject().put("name", tool.name()).put("description", tool.description())
                         .set("parameters", tool.inputSchema().deepCopy()));
         return declarations;
@@ -36,6 +54,10 @@ public final class AiToolRegistry {
         ObjectNode out = mapper.createObjectNode().put("type", "object");
         ObjectNode properties = out.putObject("properties");
         switch (name) {
+            case "search_platform_knowledge" -> { string(properties, "search", "Platform workflow topic"); required(out, "search"); }
+            case "get_tenant_subscription_summary" -> { string(properties, "name", "Company name or part of name"); integer(properties, "limit"); }
+            case "get_platform_usage_summary" -> { string(properties, "name", "Company name or part of name"); integer(properties, "limit"); }
+            case "get_platform_tenants" -> { string(properties, "name", "Company name or part of name"); string(properties, "status", "active, pending, suspended or expired"); integer(properties, "limit"); }
             case "get_resource_schema" -> { string(properties, "resource", "Resource key from discover_erp_resources"); required(out, "resource"); }
             case "resolve_erp_branch" -> { string(properties, "name", "Permitted branch name or code"); required(out, "name"); }
             case "resolve_erp_period" -> {
@@ -83,6 +105,17 @@ public final class AiToolRegistry {
             default -> { }
         }
         return out;
+    }
+    private String platformDescription(String name) {
+        return switch (name) {
+            case "discover_platform_resources" -> "Discover available Platform Administrator metadata and knowledge tools.";
+            case "get_platform_overview" -> "Count companies by current subscription status from platform tenant records.";
+            case "get_platform_tenants" -> "List platform company names, status, plan and expiry with optional filters.";
+            case "get_tenant_subscription_summary" -> "Get a company's configured subscription metadata and limits by name.";
+            case "get_subscription_plans" -> "List recognized plan names; prices and defaults are not globally defined.";
+            case "get_platform_usage_summary" -> "Get verified current user and branch counts and configured limits by company.";
+            default -> "Search verified platform subscription, activation, role and entitlement workflow knowledge.";
+        };
     }
     private void common(ObjectNode properties) {
         string(properties, "resource", "Key returned by resource discovery; inspect schema before selecting fields");

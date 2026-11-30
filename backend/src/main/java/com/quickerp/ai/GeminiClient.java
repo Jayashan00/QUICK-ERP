@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.quickerp.ai.AiModels.HistoryMessage;
+import com.quickerp.ai.AiModels.AccessContext;
 import com.quickerp.ai.tools.AiToolRegistry;
 import com.quickerp.core.ApiException;
 import java.net.URI;
@@ -53,13 +54,17 @@ public final class GeminiClient implements AiToolCallingProvider {
 
     @Override public Turn next(String question, List<HistoryMessage> history, List<JsonNode> activeContents,
                                AiToolRegistry registry, String scopeDescription, long deadlineMillis) {
+        return next(question, history, activeContents, registry, null, scopeDescription, deadlineMillis);
+    }
+    @Override public Turn next(String question, List<HistoryMessage> history, List<JsonNode> activeContents,
+                               AiToolRegistry registry, AccessContext scope, String scopeDescription, long deadlineMillis) {
         ObjectNode body = mapper.createObjectNode();
         body.set("systemInstruction", content(null, AiSystemInstruction.TEXT + "\n" + scopeDescription));
         ArrayNode contents = body.putArray("contents");
         for (HistoryMessage item : history) contents.add(content("assistant".equals(item.role()) ? "model" : "user", item.content()));
         for (JsonNode item : activeContents) contents.add(item.deepCopy());
         ObjectNode tool = body.putArray("tools").addObject();
-        tool.set("functionDeclarations", registry.geminiDeclarations());
+        tool.set("functionDeclarations", scope == null ? registry.geminiDeclarations() : registry.geminiDeclarations(scope));
         body.putObject("generationConfig").put("temperature", 0.1).put("maxOutputTokens", maxOutputTokens);
         JsonNode response = sendResponse(body, deadlineMillis);
         JsonNode candidate = response.path("candidates").path(0);
