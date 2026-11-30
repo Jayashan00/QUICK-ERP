@@ -140,12 +140,27 @@ public final class AiConversationRepository {
         return db.snapshot(connection -> {
             List<HistoryMessage> reverse = new ArrayList<>();
             try (PreparedStatement statement = connection.prepareStatement(
-                    "SELECT m.role,m.content FROM ai_messages m JOIN ai_conversations c ON c.id=m.conversation_id "
+                    "SELECT m.role,m.content,m.metadata FROM ai_messages m JOIN ai_conversations c ON c.id=m.conversation_id "
                     + "WHERE c.id=? AND c.tenant_id=? AND c.user_id=? AND c.branch_id IS NOT DISTINCT FROM ? "
                     + "AND c.scope_fingerprint=? ORDER BY m.id DESC LIMIT ?")) {
                 statement.setString(1, conversationId); statement.setString(2, scope.tenantId()); statement.setString(3, scope.userId());
                 statement.setString(4, scope.branchId()); statement.setString(5, fingerprint(scope)); statement.setInt(6, maxHistory);
-                try (ResultSet rows = statement.executeQuery()) { while (rows.next()) reverse.add(new HistoryMessage(rows.getString(1), rows.getString(2))); }
+                try (ResultSet rows = statement.executeQuery()) {
+                    while (rows.next()) {
+                        String role = rows.getString(1), content = rows.getString(2);
+                        if ("assistant".equals(role)) {
+                            JsonNode context = mapper.readTree(rows.getString(3));
+                            if (context.path("status").asText().matches("SUCCESS|PARTIAL|EMPTY")) {
+                                String hint = "\n[Verified context: operation=" + context.path("operation").asText("")
+                                        + ", resource=" + context.path("resource").asText("")
+                                        + ", metric=" + context.path("metric").asText("")
+                                        + ", status=" + context.path("status").asText("") + "]";
+                                content += hint;
+                            }
+                        }
+                        reverse.add(new HistoryMessage(role, content));
+                    }
+                }
             }
             List<HistoryMessage> output = new ArrayList<>(reverse.size());
             for (int index = reverse.size() - 1; index >= 0; index--) output.add(reverse.get(index));
@@ -167,7 +182,16 @@ public final class AiConversationRepository {
             try (PreparedStatement message = connection.prepareStatement(
                     "INSERT INTO ai_messages(conversation_id,role,content,metadata) VALUES(?,?,?,?::jsonb)")) {
                 message.setString(1, conversationId); message.setString(2, "user"); message.setString(3, question); message.setString(4, "{}"); message.executeUpdate();
-                message.setString(2, "assistant"); message.setString(3, answer); message.setString(4, "{}"); message.executeUpdate();
+                message.setString(2, "assistant"); message.setString(3, answer);
+                var safe = mapper.createObjectNode();
+                if (metadata != null && metadata.isObject()) {
+                    safe.put("operation", metadata.path("operation").asText(""));
+                    safe.put("status", metadata.path("status").asText(""));
+                    if (metadata.path("resource").isTextual()) safe.put("resource", metadata.path("resource").asText());
+                    if (metadata.path("metric").isTextual()) safe.put("metric", metadata.path("metric").asText());
+                    if (metadata.path("count").isNumber()) safe.put("count", metadata.path("count").asInt());
+                }
+                message.setString(4, safe.toString()); message.executeUpdate();
             }
             return null;
         });

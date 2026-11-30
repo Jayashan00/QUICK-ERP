@@ -7,12 +7,16 @@ import com.quickerp.core.Principal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import static com.quickerp.ai.AiModels.ChatResponse;
 import static com.quickerp.ai.AiModels.Source;
 import static com.quickerp.ai.AiModels.Intent;
 
 /** Validates, scopes, interprets, executes, persists and audits one AI turn. */
 public final class AiAssistantService {
+    private static final Logger LOG = LoggerFactory.getLogger(AiAssistantService.class);
     private final AiAccessService access;
     private final AiConversationRepository conversations;
     private final AiAuditRepository audit;
@@ -51,9 +55,12 @@ public final class AiAssistantService {
             throw ApiException.validation("currentBranchId", "Invalid branch ID.");
 
         long started = System.nanoTime();
+        String requestId = UUID.randomUUID().toString();
         AiModels.AccessContext scope;
         try {
             scope = access.resolve(principal, currentBranchId, Intent.UNSUPPORTED);
+            LOG.info("AI request requestId={} audience={} scope={} outcome=authorized", requestId,
+                    "platform".equals(scope.tenantId()) ? "platform" : "tenant", scope.tenantId());
         } catch (ApiException denied) {
             if (principal != null) {
                 var deniedScope = new AiModels.AccessContext(principal.scopeTenant(), principal.userId(), principal.roleId(),
@@ -75,7 +82,7 @@ public final class AiAssistantService {
             String answer;
             com.fasterxml.jackson.databind.JsonNode data = NullNode.instance;
             if (toolOrchestrator != null) {
-                var result = toolOrchestrator.answer(question, history, scope, bearer, principal);
+                var result = toolOrchestrator.answer(question, history, scope, bearer, principal, requestId);
                 operation = result.operation(); answer = result.text(); data = result.data();
                 inputTokens = result.inputTokens(); outputTokens = result.outputTokens(); toolCalls = result.calls();
             } else {
@@ -105,14 +112,23 @@ public final class AiAssistantService {
             outputLength = answer.length();
             conversations.appendExchange(conversationId, scope, question, answer, data);
             auditAttempted = true;
-            audit.record(conversationId, scope, operation, provider.model(), "success", null, elapsed(started), question.length(), outputLength,
+            String resultStatus = data.path("status").asText("SUCCESS");
+            audit.record(conversationId, scope, operation, provider.model(),
+                    "ERROR".equals(resultStatus) ? "error"
+                            : "PARTIAL".equals(resultStatus) || "tool_limit".equals(operation) ? "partial" : "success",
+                    "ERROR".equals(resultStatus) ? data.path("code").asText("ai_tool_failed") : null,
+                    elapsed(started), question.length(), outputLength,
                     inputTokens, outputTokens, toolCalls);
+            LOG.info("AI request requestId={} outcome={} operation={} toolCalls={} durationMs={}",
+                    requestId, data.path("status").asText("SUCCESS"), operation, toolCalls, elapsed(started));
             return new ChatResponse(answer, conversationId, data, new Source("assistant", operation, Instant.now()));
         } catch (ApiException error) {
+            LOG.info("AI request requestId={} outcome=error code={} durationMs={}", requestId, error.getCode(), elapsed(started));
             if (!auditAttempted) audit.record(conversationId, scope, operation, provider.model(), "error", error.getCode(), elapsed(started), question.length(), outputLength,
                     inputTokens, outputTokens, toolCalls);
             throw error;
         } catch (RuntimeException error) {
+            LOG.error("AI request requestId={} outcome=internal_error durationMs={}", requestId, elapsed(started));
             if (!auditAttempted) audit.record(conversationId, scope, operation, provider.model(), "error", "ai_internal_error", elapsed(started), question.length(), outputLength,
                     inputTokens, outputTokens, toolCalls);
             throw ApiException.serviceUnavailable("ai_internal_error", "The AI assistant is temporarily unavailable. Try again.");

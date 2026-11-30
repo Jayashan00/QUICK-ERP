@@ -2,7 +2,17 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Plus } from 'lucide-react';
+import {
+  Building2,
+  Filter,
+  Pause,
+  Play,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2,
+  Users,
+} from 'lucide-react';
 import { platformTenantSchema } from '@/features/platform/schemas/platformSchemas';
 import type { PlatformTenantInput } from '@/features/platform/types/platform';
 import { platformService } from '@/features/platform/services/platformService';
@@ -11,15 +21,13 @@ import { usePermissions } from '@/core/permissions/permission-context';
 import { PLATFORM_PERMISSIONS } from '@/core/permissions';
 import { PageContainer } from '@/shared/components/layout/PageContainer';
 import { PageHeader } from '@/shared/components/layout/PageHeader';
-import { DataTable } from '@/shared/components/tables/DataTable';
-import type { Column } from '@/shared/components/tables/TableHeader';
-import { StatusBadge } from '@/shared/components/common/StatusBadge';
 import { Button } from '@/shared/components/common/Button';
 import { Modal } from '@/shared/components/common/Modal';
 import { FormField } from '@/shared/components/forms/FormField';
 import { TextInput } from '@/shared/components/forms/TextInput';
 import { Select } from '@/shared/components/forms/Select';
 import { ErrorState } from '@/shared/components/feedback/ErrorState';
+import { Skeleton } from '@/shared/components/feedback/Skeleton';
 import { ConfirmDialog } from '@/shared/components/feedback/ConfirmDialog';
 import { appToast } from '@/shared/utils/toast';
 import { getErrorMessage } from '@/shared/utils/errors';
@@ -44,6 +52,8 @@ const emptyTenant: PlatformTenantInput = {
   adminName: '',
   adminEmail: '',
 };
+
+const BADGE_COLORS = ['bg-[#7c3aed]', 'bg-[#0284c7]', 'bg-[#059669]', 'bg-[#d97706]'];
 
 export function TenantsPage() {
   const navigate = useNavigate();
@@ -75,98 +85,6 @@ export function TenantsPage() {
     [query.data, search, status],
   );
 
-  const columns: Column<PlatformTenant>[] = [
-    {
-      key: 'name',
-      header: 'Company',
-      render: (tenant) => (
-        <div>
-          <strong>{tenant.name}</strong>
-          <p className="text-xs text-slate-500">{tenant.subdomain}.vyro.cloud</p>
-        </div>
-      ),
-    },
-    {
-      key: 'modules',
-      header: 'Module access',
-      render: (tenant) => `${tenant.enabledModules.length} modules`,
-    },
-    {
-      key: 'users',
-      header: 'Users & Team Members',
-      render: (tenant) => (
-        <span>
-          <strong className="text-slate-900">{tenant.usage.currentUsers}</strong> / {tenant.limits.maxUsers}{' '}
-          <span className="text-xs text-slate-500">
-            ({Math.max(0, tenant.limits.maxUsers - tenant.usage.currentUsers)} left)
-          </span>
-        </span>
-      ),
-    },
-    {
-      key: 'branches',
-      header: 'Branches',
-      render: (tenant) => `${tenant.usage.currentBranches} / ${tenant.limits.maxBranches}`,
-    },
-    {
-      key: 'plan',
-      header: 'Plan',
-      render: (tenant) => <span className="capitalize">{tenant.subscription?.plan ?? '—'}</span>,
-    },
-    {
-      key: 'expiry',
-      header: 'Expires',
-      render: (tenant) =>
-        tenant.subscription?.expiry
-          ? new Date(`${tenant.subscription.expiry}T00:00:00`).toLocaleDateString()
-          : '—',
-    },
-    {
-      key: 'daysLeft',
-      header: 'Days left',
-      render: (tenant) => {
-        if (!tenant.subscription?.expiry) return '—';
-        const d = Math.ceil(
-          (new Date(`${tenant.subscription.expiry}T00:00:00`).getTime() - Date.now()) / 86_400_000,
-        );
-        const color =
-          d < 0
-            ? 'text-red-600 font-semibold'
-            : d <= 30
-              ? 'text-orange-600 font-semibold'
-              : d <= 90
-                ? 'text-amber-600'
-                : 'text-green-700';
-        return <span className={color}>{d < 0 ? 'Expired' : `${d}d`}</span>;
-      },
-    },
-    {
-      key: 'status',
-      header: 'Status & Onboarding',
-      render: (tenant) => (
-        <div className="flex flex-col gap-1 items-start">
-          <StatusBadge status={tenant.status} />
-          {tenant.status === 'pending' && tenant.onboarding?.stage && (
-            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200">
-              {tenant.onboarding.stage === 'company_created' && '1. Setup Needed'}
-              {tenant.onboarding.stage === 'plan_configured' && '2. Invoice Pending'}
-              {tenant.onboarding.stage === 'invoice_generated' && '3. Invoice Ready'}
-              {tenant.onboarding.stage === 'invoice_sent' && '4. Invoice Sent'}
-              {tenant.onboarding.stage === 'payment_pending' && '5. Awaiting Payment'}
-              {tenant.onboarding.stage === 'payment_confirmed' && '6. Paid · Ready to Activate'}
-              {tenant.onboarding.stage === 'access_activated' && '7. Active'}
-            </span>
-          )}
-        </div>
-      ),
-    },
-    {
-      key: 'updatedAt',
-      header: 'Updated',
-      render: (tenant) => new Date(tenant.updatedAt).toLocaleDateString(),
-    },
-  ];
-
   if (query.error) {
     return (
       <PageContainer>
@@ -179,10 +97,11 @@ export function TenantsPage() {
     <PageContainer>
       <PageHeader
         title="Companies & Tenants"
-        description="Provision isolated companies and directly control their ERP modules, subscription lifecycle and resource limits."
+        description="Manage tenant companies, their subscriptions, modules and platform access."
         actions={
           canCreate ? (
             <Button
+              className="rounded-xl bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white shadow-md shadow-purple-500/20 hover:from-[#7c3aed] hover:to-[#5b21b6]"
               leftIcon={<Plus size={16} />}
               onClick={() => {
                 form.reset(emptyTenant);
@@ -195,80 +114,219 @@ export function TenantsPage() {
         }
       />
 
-      <div className="mb-4 grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2">
-        <TextInput
-          aria-label="Search companies"
-          placeholder="Search company, subdomain or tenant admin"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
-        <Select
-          value={status}
-          onChange={(event) => setStatus(event.target.value)}
-          options={[
-            { value: 'all', label: 'All statuses' },
-            { value: 'active', label: 'Active' },
-            { value: 'pending', label: 'Pending Activation' },
-            { value: 'suspended', label: 'Suspended' },
-            { value: 'expired', label: 'Expired' },
-          ]}
-        />
-      </div>
+      <div className="glass-card overflow-hidden rounded-2xl">
+        {/* Search & Filter Toolbar */}
+        <div className="flex flex-col gap-3 border-b border-slate-200/70 p-4 sm:flex-row sm:items-center">
+          <div className="relative flex-1">
+            <Search
+              size={16}
+              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+            />
+            <input
+              type="text"
+              aria-label="Search companies"
+              placeholder="Search company, subdomain or admin..."
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              className="h-10 w-full rounded-xl border border-slate-200/90 bg-white/85 pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-purple-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-500/20"
+            />
+          </div>
 
-      <DataTable
-        columns={columns}
-        data={rows}
-        keyField="id"
-        isLoading={query.isLoading}
-        emptyTitle="No companies found"
-        emptyMessage="Create a company or adjust the filters."
-        onRowClick={(tenant) => navigate(`/super-admin/tenants/${tenant.id}`)}
-        rowActions={(tenant) => [
-          {
-            key: 'view',
-            label: 'View and configure',
-            onClick: () => navigate(`/super-admin/tenants/${tenant.id}`),
-          },
-          ...(tenant.status === 'active'
-            ? [
-                {
-                  key: 'suspend',
-                  label: 'Suspend company',
-                  onClick: () => setTenantNeedingSuspension(tenant),
-                },
-              ]
-            : []),
-          ...(tenant.status === 'suspended'
-            ? [
-                {
-                  key: 'reactivate',
-                  label: 'Reactivate company',
-                  onClick: async () => {
-                    try {
-                      await statusMutation.mutateAsync({ id: tenant.id, status: 'active' });
-                      appToast.success(`"${tenant.name}" has been reactivated.`);
-                    } catch (err) {
-                      appToast.error(getErrorMessage(err, 'Unable to reactivate company.'));
-                    }
-                  },
-                },
-                {
-                  key: 'delete',
-                  label: 'Delete company',
-                  danger: true,
-                  onClick: () => setTenantToDelete(tenant),
-                },
-              ]
-            : [
-                {
-                  key: 'delete-disabled',
-                  label: 'Delete company',
-                  danger: true,
-                  onClick: () => setTenantNeedingSuspension(tenant),
-                },
-              ]),
-        ]}
-      />
+          <div className="flex items-center gap-2.5">
+            <div className="w-44">
+              <Select
+                value={status}
+                onChange={(event) => setStatus(event.target.value)}
+                options={[
+                  { value: 'all', label: 'All statuses' },
+                  { value: 'active', label: 'Active' },
+                  { value: 'pending', label: 'Pending Activation' },
+                  { value: 'suspended', label: 'Suspended' },
+                  { value: 'expired', label: 'Expired' },
+                ]}
+              />
+            </div>
+            <button
+              type="button"
+              title="Reset filters"
+              aria-label="Reset filters"
+              onClick={() => {
+                setSearch('');
+                setStatus('all');
+              }}
+              className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-slate-200/90 bg-white/85 text-slate-600 transition-colors hover:bg-white hover:text-slate-900"
+            >
+              <Filter size={16} />
+            </button>
+            <button
+              type="button"
+              title="Refresh companies"
+              aria-label="Refresh companies"
+              onClick={() => void query.refetch()}
+              className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-slate-200/90 bg-white/85 text-slate-600 transition-colors hover:bg-white hover:text-slate-900"
+            >
+              <RefreshCw size={16} className={query.isFetching ? 'animate-spin' : ''} />
+            </button>
+          </div>
+        </div>
+
+        {/* Table */}
+        {query.isLoading ? (
+          <div className="p-6">
+            <Skeleton height={180} />
+          </div>
+        ) : rows.length === 0 ? (
+          <div className="px-6 py-14 text-center">
+            <p className="text-sm font-semibold text-slate-900">No companies found</p>
+            <p className="mt-1 text-xs text-slate-500">Create a company or adjust your search filters.</p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[820px] text-left text-sm">
+              <thead>
+                <tr className="border-b border-slate-200/70 bg-slate-50/60 text-xs font-semibold text-slate-600">
+                  <th className="px-5 py-3.5">Company</th>
+                  <th className="px-4 py-3.5">Modules</th>
+                  <th className="px-4 py-3.5">Users &amp; Team</th>
+                  <th className="px-4 py-3.5">Branches</th>
+                  <th className="px-4 py-3.5">Plan</th>
+                  <th className="px-4 py-3.5">Expires</th>
+                  <th className="px-4 py-3.5">Status</th>
+                  <th className="px-5 py-3.5 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200/60">
+                {rows.map((tenant, idx) => {
+                  const badgeColor = BADGE_COLORS[idx % BADGE_COLORS.length];
+                  const expiryText = tenant.subscription?.expiry
+                    ? new Date(`${tenant.subscription.expiry}T00:00:00`).toLocaleDateString(undefined, {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                      })
+                    : '—';
+
+                  return (
+                    <tr
+                      key={tenant.id}
+                      onClick={() => navigate(`/super-admin/tenants/${tenant.id}`)}
+                      className="cursor-pointer transition-colors hover:bg-purple-50/40"
+                    >
+                      <td className="px-5 py-4">
+                        <div className="flex items-center gap-3">
+                          <span
+                            className={`flex size-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white shadow-2xs ${badgeColor}`}
+                          >
+                            {tenant.name.charAt(0).toUpperCase()}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="truncate font-semibold text-slate-900">{tenant.name}</div>
+                            <div className="truncate text-xs text-slate-500">{tenant.subdomain}.vyro.cloud</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-4 font-medium text-slate-700">
+                        {tenant.enabledModules.length} modules
+                      </td>
+                      <td className="px-4 py-4 font-medium text-slate-700">
+                        <span className="inline-flex items-center gap-1.5">
+                          <Users size={15} className="text-slate-400" aria-hidden="true" />
+                          <span>
+                            <strong className="text-slate-900">{tenant.usage.currentUsers}</strong> /{' '}
+                            {tenant.limits.maxUsers}
+                          </span>
+                        </span>
+                      </td>
+                      <td className="px-4 py-4 font-medium text-slate-700">
+                        <span className="inline-flex items-center gap-1.5">
+                          <Building2 size={15} className="text-slate-400" aria-hidden="true" />
+                          <span>
+                            <strong className="text-slate-900">{tenant.usage.currentBranches}</strong> /{' '}
+                            {tenant.limits.maxBranches}
+                          </span>
+                        </span>
+                      </td>
+                      <td className="px-4 py-4">
+                        <span className="inline-flex rounded-lg bg-purple-100 px-2.5 py-0.5 text-xs font-semibold capitalize text-[#6d28d9]">
+                          {tenant.subscription?.plan ?? '—'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-4 text-slate-700">{expiryText}</td>
+                      <td className="px-4 py-4">
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                            tenant.status === 'active'
+                              ? 'bg-emerald-100 text-emerald-700'
+                              : tenant.status === 'suspended'
+                                ? 'bg-rose-100 text-rose-700'
+                                : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          <span
+                            className={`size-1.5 rounded-full ${
+                              tenant.status === 'active'
+                                ? 'bg-[#00b85c]'
+                                : tenant.status === 'suspended'
+                                  ? 'bg-rose-500'
+                                  : 'bg-amber-500'
+                            }`}
+                          />
+                          <span className="capitalize">{tenant.status}</span>
+                        </span>
+                      </td>
+                      <td className="px-5 py-4" onClick={(event) => event.stopPropagation()}>
+                        <div className="flex items-center justify-end gap-1.5">
+                          {tenant.status === 'suspended' ? (
+                            <button
+                              type="button"
+                              title="Reactivate company"
+                              aria-label={`Reactivate ${tenant.name}`}
+                              onClick={async () => {
+                                try {
+                                  await statusMutation.mutateAsync({ id: tenant.id, status: 'active' });
+                                  appToast.success(`"${tenant.name}" has been reactivated.`);
+                                } catch (err) {
+                                  appToast.error(getErrorMessage(err, 'Unable to reactivate company.'));
+                                }
+                              }}
+                              className="flex size-8 items-center justify-center rounded-lg border border-slate-200/80 bg-white/80 text-emerald-600 transition-colors hover:border-emerald-300 hover:bg-emerald-50"
+                            >
+                              <Play size={14} />
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              title="Suspend company"
+                              aria-label={`Suspend ${tenant.name}`}
+                              onClick={() => setTenantNeedingSuspension(tenant)}
+                              className="flex size-8 items-center justify-center rounded-lg border border-slate-200/80 bg-white/80 text-slate-600 transition-colors hover:border-amber-300 hover:text-amber-700"
+                            >
+                              <Pause size={14} />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            title="Delete company"
+                            aria-label={`Delete ${tenant.name}`}
+                            onClick={() =>
+                              tenant.status === 'suspended'
+                                ? setTenantToDelete(tenant)
+                                : setTenantNeedingSuspension(tenant)
+                            }
+                            className="flex size-8 items-center justify-center rounded-lg border border-slate-200/80 bg-white/80 text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
 
       <Modal isOpen={creating} title="Create company" onClose={() => setCreating(false)}>
         <form

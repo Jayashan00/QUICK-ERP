@@ -100,6 +100,18 @@ class AiFoundationIntegrationTest {
         assertEquals(422, assertThrows(ApiException.class, () -> conversations.list(scope, 1000, 0)).getStatus());
     }
 
+    @Test void historyKeepsOnlySafeVerifiedContext() throws Exception {
+        String id = conversations.create(scope);
+        conversations.appendExchange(id, scope, "Show sales", "Verified result",
+                new ObjectMapper().readTree("{\"operation\":\"aggregate_erp_data\",\"status\":\"SUCCESS\",\"resource\":\"sales_invoices\",\"metric\":\"count\",\"data\":[{\"private\":\"SECRET\"}]}"));
+        var history = conversations.history(id, scope);
+        assertTrue(history.get(1).content().contains("resource=sales_invoices"));
+        assertFalse(history.get(1).content().contains("SECRET"));
+        AccessContext changed = new AccessContext(scope.tenantId(), scope.userId(), scope.roleId(), Set.of("other.view"),
+                scope.enabledModules(), scope.allowedBranchIds(), scope.branchId());
+        assertTrue(conversations.history(id, changed).isEmpty());
+    }
+
     @Test void chatbotEntitlementIsEnforcedBeforeProvider() {
         AiAccessService access = new AiAccessService(db, new ObjectMapper(), new AccessRules(new ObjectMapper()));
         Principal enabled = new Principal("user-a", "tenant-a", false, "role-a", "a@example.test");

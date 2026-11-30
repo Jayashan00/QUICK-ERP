@@ -51,6 +51,8 @@ class AiFunctionCallingTest {
                 turn("{\"role\":\"model\",\"parts\":[{\"text\":\"I cannot delete invoices.\"}]}", null)));
         var answer = orchestrator(provider).answer("Delete an invoice", List.of(), scope);
         assertEquals("tool_unavailable", answer.operation());
+        assertEquals("ERROR", answer.data().path("status").asText());
+        assertEquals("validation_failed", answer.data().path("code").asText());
         assertTrue(provider.received.get(1).get(2).toString().contains("ERROR"));
     }
 
@@ -67,6 +69,8 @@ class AiFunctionCallingTest {
                 turn("{\"role\":\"model\",\"parts\":[{\"text\":\"Customer access is available.\"}]}", null)));
         var answer = orchestrator(provider).answer("Customers", List.of(), scope);
         assertEquals(2, answer.calls());
+        assertEquals("multi_tool", answer.data().path("operation").asText());
+        assertEquals(2, answer.data().path("results").size());
         JsonNode responses = provider.received.get(1).get(2).path("parts");
         assertEquals("call-1", responses.get(0).path("functionResponse").path("id").asText());
         assertEquals("call-2", responses.get(1).path("functionResponse").path("id").asText());
@@ -78,6 +82,53 @@ class AiFunctionCallingTest {
         var answer = orchestrator(provider).answer("Customers", List.of(), scope);
         assertEquals("tool_limit", answer.operation());
         assertEquals(2, answer.calls());
+    }
+
+    @Test void unauthorizedToolDoesNotRetry() throws Exception {
+        var call = new AiToolCallingProvider.Call("get_subscription_plans", mapper.createObjectNode(), "");
+        var provider = new ScriptedProvider(List.of(turn("{\"role\":\"model\",\"parts\":[{\"functionCall\":{\"name\":\"get_subscription_plans\",\"args\":{}}}]}", call)));
+        var answer = orchestrator(provider).answer("Platform plans", List.of(), scope);
+        assertEquals(1, answer.calls());
+        assertEquals("ERROR", answer.data().path("status").asText());
+        assertEquals("UNAUTHORIZED", answer.data().path("warnings").get(0).path("category").asText());
+    }
+
+    @Test void partialResultPreservesSuccessfulIndependentTool() throws Exception {
+        var model = mapper.readTree("{\"role\":\"model\",\"parts\":["
+                + "{\"functionCall\":{\"name\":\"discover_erp_resources\",\"args\":{}}},"
+                + "{\"functionCall\":{\"name\":\"missing_tool\",\"args\":{}}}]}");
+        var provider = new ScriptedProvider(List.of(
+                new AiToolCallingProvider.Turn(model, List.of(
+                        new AiToolCallingProvider.Call("discover_erp_resources", mapper.createObjectNode(), ""),
+                        new AiToolCallingProvider.Call("missing_tool", mapper.createObjectNode(), "")), "", 1, 1),
+                turn("{\"role\":\"model\",\"parts\":[{\"text\":\"I found available resources, but another operation failed.\"}]}", null)));
+        var answer = orchestrator(provider).answer("Resources", List.of(), scope);
+        assertEquals("PARTIAL", answer.data().path("status").asText());
+        assertEquals(1, answer.data().path("results").size());
+        assertEquals(1, answer.data().path("warnings").size());
+    }
+
+    @Test void parallelTimeoutKeepsIndependentSuccess() throws Exception {
+        var slowDispatcher = mock(AiToolDispatcher.class);
+        when(slowDispatcher.execute(anyString(), any(), any(), isNull(), isNull())).thenAnswer(invocation -> {
+            String name = invocation.getArgument(0);
+            if ("discover_erp_resources".equals(name)) {
+                try { Thread.sleep(1500); } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+            }
+            return mapper.createObjectNode().put("operation", name).put("status", "SUCCESS");
+        });
+        var model = mapper.readTree("{\"role\":\"model\",\"parts\":["
+                + "{\"functionCall\":{\"name\":\"discover_erp_resources\",\"args\":{}}},"
+                + "{\"functionCall\":{\"name\":\"get_resource_schema\",\"args\":{\"resource\":\"customers\"}}}]}");
+        var provider = new ScriptedProvider(List.of(new AiToolCallingProvider.Turn(model, List.of(
+                new AiToolCallingProvider.Call("discover_erp_resources", mapper.createObjectNode(), ""),
+                new AiToolCallingProvider.Call("get_resource_schema", mapper.createObjectNode().put("resource", "customers"), "")), "", 1, 1)));
+        var shortLimit = new AppProperties.Ai(); shortLimit.setTotalRequestTimeoutMs(1000);
+        var answer = new AiToolOrchestrator(provider, registry, slowDispatcher, mapper, shortLimit).answer("Resources", List.of(), scope);
+        assertEquals("tool_limit", answer.operation());
+        assertEquals("PARTIAL", answer.data().path("status").asText());
+        assertEquals(1, answer.data().path("results").size());
+        assertEquals("TOOL_TIMEOUT", answer.data().path("warnings").get(0).path("category").asText());
     }
 
     @Test void directDispatchRejectsAChangedPermissionSnapshot() {

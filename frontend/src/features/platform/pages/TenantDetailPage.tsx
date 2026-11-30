@@ -1,18 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   AlertTriangle,
-  ArrowLeft,
+  Building,
   CheckCircle2,
-  Copy,
   CreditCard,
   Download,
   Edit,
   ExternalLink,
   FileText,
   KeyRound,
+  Layers3,
   Power,
   Printer,
   Save,
@@ -20,7 +20,7 @@ import {
   Settings2,
   ShieldCheck,
   Trash2,
-  Users,
+  User,
 } from 'lucide-react';
 import {
   platformTenantSchema,
@@ -40,11 +40,9 @@ import {
   expandModuleDependencies,
   getDependentModules,
   getModuleLabel,
-  computeDaysRemaining,
   type TenantModule,
 } from '@/core/tenant/tenantEntitlements';
 import { PageContainer } from '@/shared/components/layout/PageContainer';
-import { PageHeader } from '@/shared/components/layout/PageHeader';
 import { Card } from '@/shared/components/common/Card';
 import { Button } from '@/shared/components/common/Button';
 import { StatusBadge } from '@/shared/components/common/StatusBadge';
@@ -77,15 +75,6 @@ const TENANT_STATUS_OPTIONS = [
   { value: 'expired', label: 'Expired' },
 ];
 
-const ONBOARDING_STAGES = [
-  { id: 'company_created', label: 'Company Created', desc: 'Tenant record initialized' },
-  { id: 'plan_configured', label: 'Plan Configured', desc: 'Modules, limits & pricing saved' },
-  { id: 'invoice_generated', label: 'Invoice Generated', desc: 'Up-to-date PDF invoice created' },
-  { id: 'invoice_sent', label: 'Invoice Sent', desc: 'Sent to company owner/admin' },
-  { id: 'payment_confirmed', label: 'Payment Confirmed', desc: 'Full payment verified & recorded' },
-  { id: 'access_activated', label: 'Access Activated', desc: 'ERP unlocked & invitation issued' },
-] as const;
-
 const usageBar = (used: number, limit: number) => `${Math.min(100, Math.round((used / Math.max(limit, 1)) * 100))}%`;
 
 export function TenantDetailPage() {
@@ -102,6 +91,7 @@ export function TenantDetailPage() {
   const [suspendPromptModal, setSuspendPromptModal] = useState(false);
   const [disableConfirm, setDisableConfirm] = useState<{ module: TenantModule; dependents: TenantModule[] } | null>(null);
   const [editingCompany, setEditingCompany] = useState(false);
+  const [configTab, setConfigTab] = useState<'modules' | 'limits' | 'billing'>('modules');
 
   // Onboarding & Payment Modals
   const [previewInvoiceModal, setPreviewInvoiceModal] = useState(false);
@@ -252,10 +242,6 @@ export function TenantDetailPage() {
     return convertPlatformCurrency(tenant.revenue.amount, tenant.revenue.currency, baseCurrency);
   }, [baseCurrency, tenant]);
 
-  const currentDaysRemaining = useMemo(() => {
-    return computeDaysRemaining(tenant?.subscription?.expiry);
-  }, [tenant?.subscription?.expiry]);
-
   // Outdated invoice and stage determination
   const isInvoiceOutdated = Boolean(tenant?.onboarding?.invoice?.isOutdated);
   const isCompanyCreated = Boolean(tenant?.id);
@@ -264,21 +250,6 @@ export function TenantDetailPage() {
   const isInvoiceSent = Boolean(tenant?.onboarding?.email?.status === 'sent') && !isInvoiceOutdated;
   const isPaymentConfirmed = tenant?.onboarding?.payment?.status === 'paid';
   const isAccessActive = tenant?.status === 'active' && Boolean(tenant?.onboarding?.invitation || tenant?.onboarding?.stage === 'access_activated');
-
-  const stageCompletedMap = useMemo<Record<string, boolean>>(() => ({
-    company_created: isCompanyCreated,
-    plan_configured: isPlanConfigured,
-    invoice_generated: isInvoiceGenerated,
-    invoice_sent: isInvoiceSent,
-    payment_confirmed: isPaymentConfirmed,
-    access_activated: isAccessActive,
-  }), [isCompanyCreated, isPlanConfigured, isInvoiceGenerated, isInvoiceSent, isPaymentConfirmed, isAccessActive]);
-
-  // Stage calculation: The active (current) stage is the first incomplete step, or the last if all completed
-  const currentStageIndex = useMemo(() => {
-    const idx = ONBOARDING_STAGES.findIndex((s) => !stageCompletedMap[s.id]);
-    return idx >= 0 ? idx : ONBOARDING_STAGES.length - 1;
-  }, [stageCompletedMap]);
 
   // Unsaved changes detection
   const watchedValues = form.watch();
@@ -510,113 +481,319 @@ export function TenantDetailPage() {
         </div>
       )}
 
-      <Link
-        to="/super-admin/tenants"
-        className="mb-4 inline-flex items-center gap-2 text-sm font-medium text-blue-700"
-      >
-        <ArrowLeft size={15} />
-        Back to companies
-      </Link>
+      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3.5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-purple-100 text-[#6d28d9] shadow-2xs">
+            <Building size={22} />
+          </div>
+          <div className="min-w-0">
+            <h1 className="truncate text-2xl font-bold tracking-tight text-slate-900">{tenant.name}</h1>
+            <p className="text-sm text-slate-600">Company Overview</p>
+          </div>
+        </div>
 
-      <PageHeader
-        title={tenant.name}
-        description={`${tenant.subdomain}.vyro.cloud · isolated tenant configuration`}
-        actions={
-          <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button
+            variant="secondary"
+            className="rounded-xl border-slate-200/90 bg-white/85 shadow-2xs hover:bg-white"
+            leftIcon={<Edit size={15} />}
+            onClick={() => {
+              editForm.reset({
+                name: tenant.name,
+                subdomain: tenant.subdomain,
+                ownerEmail: tenant.ownerEmail,
+                contactName: tenant.contactName,
+                country: tenant.country,
+                adminName: tenant.admin.name,
+                adminEmail: tenant.admin.email,
+              });
+              setEditingCompany(true);
+            }}
+          >
+            Edit Company
+          </Button>
+          <Button
+            variant="secondary"
+            className="rounded-xl border-slate-200/90 bg-white/85 shadow-2xs hover:bg-white"
+            leftIcon={<KeyRound size={15} />}
+            onClick={() => setResetConfirm(true)}
+          >
+            Reset Admin Access
+          </Button>
+          {tenant.status === 'active' && (
             <Button
-              variant="secondary"
-              leftIcon={<Edit size={15} />}
-              onClick={() => {
-                editForm.reset({
-                  name: tenant.name,
-                  subdomain: tenant.subdomain,
-                  ownerEmail: tenant.ownerEmail,
-                  contactName: tenant.contactName,
-                  country: tenant.country,
-                  adminName: tenant.admin.name,
-                  adminEmail: tenant.admin.email,
-                });
-                setEditingCompany(true);
-              }}
+              variant="danger"
+              className="rounded-xl shadow-2xs"
+              leftIcon={<Power size={15} />}
+              onClick={() => setStatusConfirm(true)}
             >
-              Edit Company
+              Suspend
             </Button>
-            <Button variant="secondary" leftIcon={<KeyRound size={15} />} onClick={() => setResetConfirm(true)}>
-              Reset Admin Access
-            </Button>
-            {tenant.status === 'active' && (
+          )}
+          {tenant.status === 'suspended' && (
+            <>
               <Button
-                variant="danger"
+                variant="primary"
+                className="rounded-xl shadow-2xs"
                 leftIcon={<Power size={15} />}
                 onClick={() => setStatusConfirm(true)}
               >
-                Suspend
+                Reactivate
               </Button>
-            )}
-            {tenant.status === 'suspended' && (
-              <>
-                <Button
-                  variant="primary"
-                  leftIcon={<Power size={15} />}
-                  onClick={() => setStatusConfirm(true)}
-                >
-                  Reactivate
-                </Button>
-                <Button
-                  variant="danger"
-                  leftIcon={<Trash2 size={15} />}
-                  onClick={() => setDeleteConfirm(true)}
-                >
-                  Delete Company
-                </Button>
-              </>
-            )}
-            {tenant.status !== 'suspended' && (
               <Button
-                variant="secondary"
+                variant="danger"
+                className="rounded-xl shadow-2xs"
                 leftIcon={<Trash2 size={15} />}
-                onClick={() => setSuspendPromptModal(true)}
-                title="Company must be suspended before deletion"
+                onClick={() => setDeleteConfirm(true)}
               >
                 Delete Company
               </Button>
-            )}
-          </div>
-        }
-      />
+            </>
+          )}
+          {tenant.status !== 'suspended' && (
+            <Button
+              variant="secondary"
+              className="rounded-xl border-slate-200/90 bg-white/85 shadow-2xs hover:bg-white"
+              leftIcon={<Trash2 size={15} />}
+              onClick={() => setSuspendPromptModal(true)}
+              title="Company must be suspended before deletion"
+            >
+              Delete Company
+            </Button>
+          )}
+        </div>
+      </div>
 
-      {/* Controlled Onboarding Progress Stepper Card */}
-      <Card className="border-blue-100 bg-gradient-to-r from-blue-50/40 via-white to-slate-50">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">
-                ★
-              </span>
-              <h2 className="text-base font-semibold text-slate-900">Tenant Onboarding &amp; Activation Workflow</h2>
-              <StatusBadge status={tenant.status} />
+      <div className="space-y-6">
+        {/* Section 1: Onboarding Progress */}
+        <section className="glass-card rounded-2xl p-6">
+          <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex items-center gap-3.5">
+              <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-purple-100 text-[#6d28d9]">
+                <Layers3 size={20} />
+              </div>
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">Onboarding Progress</h2>
+                <p className="mt-0.5 text-xs font-medium text-slate-600">
+                  Company setup and activation status.
+                </p>
+              </div>
             </div>
-            <p className="mt-1 text-xs text-slate-500">
-              Controlled multi-tenant access cycle: Configuration &rarr; Invoicing &rarr; Payment Confirmation &rarr; Access Activation.
-            </p>
+
+            <div className="flex flex-1 items-start justify-between gap-2 lg:max-w-xl">
+              {[
+                { id: 'created', label: 'Created', done: isCompanyCreated },
+                { id: 'plan', label: 'Plan Setup', done: isPlanConfigured },
+                { id: 'payment', label: 'Payment Confirmed', done: isPaymentConfirmed },
+                { id: 'active', label: 'Active', done: isAccessActive },
+              ].map((step, idx, arr) => {
+                const isLastActive = step.id === 'active' && step.done;
+                return (
+                  <div key={step.id} className="relative flex flex-1 flex-col items-center text-center">
+                    {idx < arr.length - 1 && (
+                      <div
+                        className={`absolute left-1/2 top-3.5 h-0.5 w-full ${
+                          step.done ? 'bg-[#00b85c]' : 'bg-slate-200'
+                        }`}
+                      />
+                    )}
+                    <div
+                      className={`relative z-10 flex size-7 items-center justify-center rounded-full text-xs font-bold ${
+                        step.done
+                          ? 'bg-[#00b85c] text-white ring-4 ring-emerald-100'
+                          : 'border-2 border-slate-300 bg-white text-slate-500'
+                      }`}
+                    >
+                      {step.done ? <CheckCircle2 size={15} /> : idx + 1}
+                    </div>
+                    {isLastActive ? (
+                      <span className="mt-2 rounded-full bg-emerald-100 px-3 py-0.5 text-xs font-semibold text-emerald-700">
+                        {step.label}
+                      </span>
+                    ) : (
+                      <span className="mt-2 text-xs font-semibold text-slate-700">{step.label}</span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
-          {/* Quick Workflow Action Toolbar */}
-          <div className="flex flex-wrap items-center gap-2">
-            {(!isInvoiceGenerated || isInvoiceOutdated) && (
+          {isInvoiceOutdated && (
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50/90 p-3.5 text-xs text-amber-900">
+              <div className="flex items-center gap-2">
+                <AlertTriangle size={16} className="shrink-0 text-amber-600" />
+                <span>
+                  <strong>Invoice Outdated:</strong> Save pending changes and regenerate the invoice before sending or activating.
+                </span>
+              </div>
               <Button
                 size="sm"
                 variant="primary"
-                leftIcon={<FileText size={14} />}
+                leftIcon={<FileText size={13} />}
                 disabled={hasUnsavedChanges}
                 isLoading={generateInvoice.isPending}
                 onClick={handleGenerateInvoice}
-                title={hasUnsavedChanges ? 'Save configuration changes before generating invoice' : undefined}
               >
-                {isInvoiceOutdated ? 'Generate Updated Invoice' : 'Generate Invoice PDF'}
+                Generate Updated Invoice
               </Button>
-            )}
+            </div>
+          )}
+        </section>
 
+        {/* Section 2: 3-Column Summary Cards */}
+        <div className="grid gap-6 xl:grid-cols-3">
+          {/* Company Info */}
+          <section className="glass-card rounded-2xl p-6">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="flex size-9 items-center justify-center rounded-xl bg-purple-100 text-[#6d28d9]">
+                  <Building size={18} />
+                </span>
+                <h2 className="text-base font-semibold text-slate-900">Company Info</h2>
+              </div>
+              <StatusBadge status={tenant.status} />
+            </div>
+            <dl className="mt-5 space-y-4 text-sm">
+              <div>
+                <dt className="text-xs font-medium text-slate-500">Company Name</dt>
+                <dd className="mt-0.5 font-semibold text-slate-900">{tenant.name}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium text-slate-500">Company ID</dt>
+                <dd className="mt-0.5 font-semibold text-slate-900">{tenant.id}</dd>
+              </div>
+            </dl>
+          </section>
+
+          {/* Subscription */}
+          <section className="glass-card rounded-2xl p-6">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="flex size-9 items-center justify-center rounded-xl bg-purple-100 text-[#6d28d9]">
+                  <Layers3 size={18} />
+                </span>
+                <h2 className="text-base font-semibold text-slate-900">Subscription</h2>
+              </div>
+              <span className="rounded-full bg-purple-100 px-2.5 py-0.5 text-xs font-semibold capitalize text-[#6d28d9]">
+                {tenant.subscription?.plan ?? 'business'} Plan
+              </span>
+            </div>
+            <dl className="mt-5 space-y-4 text-sm">
+              <div>
+                <dt className="text-xs font-medium text-slate-500">Plan</dt>
+                <dd className="mt-0.5 font-semibold capitalize text-slate-900">
+                  {tenant.subscription?.plan ?? 'business'} Plan
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium text-slate-500">Expires</dt>
+                <dd className="mt-0.5 font-semibold text-slate-900">
+                  {tenant.subscription?.expiry
+                    ? new Date(`${tenant.subscription.expiry}T00:00:00`).toLocaleDateString(undefined, {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                      })
+                    : 'Pending Activation'}
+                </dd>
+              </div>
+            </dl>
+          </section>
+
+          {/* Admin Contact */}
+          <section className="glass-card rounded-2xl p-6">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="flex size-9 items-center justify-center rounded-xl bg-purple-100 text-[#6d28d9]">
+                  <User size={18} />
+                </span>
+                <h2 className="text-base font-semibold text-slate-900">Admin Contact</h2>
+              </div>
+            </div>
+            <dl className="mt-5 space-y-4 text-sm">
+              <div>
+                <dt className="text-xs font-medium text-slate-500">Name</dt>
+                <dd className="mt-0.5 font-semibold text-slate-900">{tenant.admin.name}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium text-slate-500">Email</dt>
+                <dd className="mt-0.5 truncate font-semibold text-slate-900">{tenant.admin.email}</dd>
+              </div>
+            </dl>
+          </section>
+        </div>
+
+        {/* Section 3: Configuration Tabs */}
+        <div className="glass-card flex flex-wrap items-center justify-between gap-3 rounded-2xl p-2">
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                { id: 'modules', label: `Modules (${pendingModules.length})` },
+                { id: 'limits', label: 'Limits & Lifecycle' },
+                { id: 'billing', label: 'Billing & Invoicing' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setConfigTab(tab.id)}
+                className={`rounded-xl px-4 py-2 text-xs font-semibold transition-all ${
+                  configTab === tab.id
+                    ? 'bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white shadow-sm'
+                    : 'text-slate-700 hover:bg-white/80 hover:text-slate-900'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 pr-1">
+            {!isAccessActive && (
+              <>
+                {(!isInvoiceGenerated || isInvoiceOutdated) && (
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    leftIcon={<FileText size={14} />}
+                    disabled={hasUnsavedChanges}
+                    isLoading={generateInvoice.isPending}
+                    onClick={handleGenerateInvoice}
+                  >
+                    {isInvoiceOutdated ? 'Generate Updated Invoice' : 'Generate Invoice'}
+                  </Button>
+                )}
+                {isInvoiceGenerated && !isInvoiceOutdated && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    leftIcon={<Send size={14} />}
+                    isLoading={sendInvoiceEmail.isPending}
+                    disabled={hasUnsavedChanges}
+                    onClick={handleSendInvoiceEmail}
+                  >
+                    {isInvoiceSent ? 'Resend Invoice' : 'Send Invoice'}
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  variant={isPaymentConfirmed ? 'secondary' : 'primary'}
+                  leftIcon={<CreditCard size={14} />}
+                  onClick={() => setRecordPaymentModal(true)}
+                >
+                  {isPaymentConfirmed ? 'Payment Recorded' : 'Record Payment'}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  disabled={!isPaymentConfirmed || isInvoiceOutdated || hasUnsavedChanges}
+                  leftIcon={<ShieldCheck size={14} />}
+                  onClick={() => setActivateConfirmModal(true)}
+                >
+                  Activate Access
+                </Button>
+              </>
+            )}
             {isInvoiceGenerated && !isInvoiceOutdated && (
               <>
                 <Button
@@ -625,7 +802,7 @@ export function TenantDetailPage() {
                   leftIcon={<Printer size={14} />}
                   onClick={() => tenantInvoicePdfService.previewAndPrint(tenant)}
                 >
-                  Print / Save PDF
+                  Print PDF
                 </Button>
                 <Button
                   size="sm"
@@ -635,310 +812,17 @@ export function TenantDetailPage() {
                 >
                   Preview Invoice
                 </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  leftIcon={<Send size={14} />}
-                  isLoading={sendInvoiceEmail.isPending}
-                  disabled={isInvoiceOutdated || hasUnsavedChanges}
-                  onClick={handleSendInvoiceEmail}
-                  title={isInvoiceOutdated ? 'Generate an updated invoice before sending' : undefined}
-                >
-                  {isInvoiceSent ? 'Resend Invoice Email' : 'Send Plan & Invoice'}
-                </Button>
               </>
             )}
-
-            {!isAccessActive && (
-              <Button
-                size="sm"
-                variant={isPaymentConfirmed ? 'secondary' : 'primary'}
-                leftIcon={<CreditCard size={14} />}
-                onClick={() => setRecordPaymentModal(true)}
-              >
-                {isPaymentConfirmed ? 'Payment Recorded' : 'Record Payment'}
-              </Button>
-            )}
-
-            {!isAccessActive && (
-              <Button
-                size="sm"
-                variant="primary"
-                disabled={!isPaymentConfirmed || isInvoiceOutdated || hasUnsavedChanges}
-                leftIcon={<ShieldCheck size={14} />}
-                onClick={() => setActivateConfirmModal(true)}
-                title={
-                  !isPaymentConfirmed
-                    ? 'Confirm customer payment before activating tenant access'
-                    : isInvoiceOutdated
-                      ? 'Invoice is outdated. Generate and confirm payment for latest invoice before activating.'
-                      : hasUnsavedChanges
-                        ? 'Save configuration changes before activating access'
-                        : undefined
-                }
-              >
-                Activate &amp; Send Access
-              </Button>
-            )}
           </div>
         </div>
-
-        {/* Outdated Invoice Warning Banner */}
-        {isInvoiceOutdated && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
-            <div className="flex items-center gap-2">
-              <AlertTriangle size={16} className="text-amber-600 shrink-0" />
-              <span>
-                <strong>Invoice Outdated:</strong> Tenant configuration (pricing, modules, or limits) was modified after the last invoice was generated. Please save any pending changes and click <strong>Generate Updated Invoice</strong> before sending or activating access.
-              </span>
-            </div>
-            <Button
-              size="sm"
-              variant="primary"
-              leftIcon={<FileText size={13} />}
-              disabled={hasUnsavedChanges}
-              isLoading={generateInvoice.isPending}
-              onClick={handleGenerateInvoice}
-            >
-              Generate Updated Invoice
-            </Button>
-          </div>
-        )}
-
-        {/* Stepper Steps UI */}
-        <div className="mt-6 overflow-x-auto pb-2">
-          <div className="flex min-w-[760px] items-start justify-between">
-            {ONBOARDING_STAGES.map((stage, idx) => {
-              const isCompleted = stageCompletedMap[stage.id];
-              const isCurrent = idx === currentStageIndex && !isAccessActive;
-
-              return (
-                <div key={stage.id} className="relative flex flex-1 flex-col items-center text-center">
-                  {/* Connecting line */}
-                  {idx < ONBOARDING_STAGES.length - 1 && (
-                    <div
-                      className={`absolute left-1/2 top-3.5 -z-0 h-0.5 w-full ${
-                        isCompleted ? 'bg-emerald-500' : 'bg-slate-200'
-                      }`}
-                    />
-                  )}
-
-                  {/* Stage Circle */}
-                  <div
-                    className={`relative z-10 flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold transition-all ${
-                      isCompleted
-                        ? 'bg-emerald-600 text-white ring-4 ring-emerald-100'
-                        : isCurrent
-                          ? 'bg-blue-600 text-white ring-4 ring-blue-100 animate-pulse'
-                          : 'border-2 border-slate-300 bg-white text-slate-400'
-                    }`}
-                  >
-                    {isCompleted ? <CheckCircle2 size={15} /> : idx + 1}
-                  </div>
-
-                  <span
-                    className={`mt-2 text-xs font-semibold ${
-                      isCompleted ? 'text-emerald-800' : isCurrent ? 'text-blue-700' : 'text-slate-500'
-                    }`}
-                  >
-                    {stage.label}
-                  </span>
-                  <span className="mt-0.5 text-[10px] text-slate-400 max-w-[90px]">{stage.desc}</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Dynamic Context Notice for Current Stage */}
-        <div className="mt-5 rounded-lg border border-slate-200 bg-white p-3.5 text-xs text-slate-700 shadow-xs">
-          {tenant.status === 'pending' && (
-            <div className="flex items-start gap-2.5">
-              <AlertTriangle size={16} className="mt-0.5 shrink-0 text-amber-600" />
-              <div>
-                <strong className="text-amber-900">Tenant Status: PENDING (ERP Access Blocked)</strong>
-                <p className="mt-0.5 text-slate-600">
-                  This tenant cannot access any ERP modules. Super Admin must complete the onboarding flow: configure subscription &rarr; generate invoice &rarr; send plan details &rarr; confirm payment &rarr; click <strong>Activate &amp; Send Access</strong>.
-                </p>
-              </div>
-            </div>
-          )}
-
-          {tenant.status === 'active' && (
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex items-start gap-2.5">
-                <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-600" />
-                <div>
-                  <strong className="text-emerald-900">Tenant Access Active &amp; Verified</strong>
-                  <p className="mt-0.5 text-slate-600">
-                    Tenant Admin account is active with Super Admin-bounded module entitlements and resource limits.
-                  </p>
-                  {tenant.onboarding?.invitation?.setupUrl && (
-                    <div className="mt-2 flex items-center gap-2 rounded-md bg-slate-50 p-2 font-mono text-[11px] text-slate-800 border border-slate-200">
-                      <span>Setup link: {tenant.onboarding.invitation.setupUrl}</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void navigator.clipboard.writeText(tenant.onboarding?.invitation?.setupUrl || '');
-                          appToast.success('Invitation link copied.');
-                        }}
-                        className="ml-auto inline-flex items-center gap-1 font-sans text-xs font-semibold text-blue-700 hover:text-blue-800"
-                      >
-                        <Copy size={13} /> Copy
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      </Card>
-
-      {/* Top Overview & Monitoring Grid */}
-      <div className="grid gap-5 xl:grid-cols-3">
-        {/* Company Info */}
-        <Card>
-          <div className="flex items-center justify-between">
-            <h2 className="font-semibold">Company information</h2>
-            <StatusBadge status={tenant.status} />
-          </div>
-          <dl className="mt-4 grid gap-3 text-sm">
-            <div>
-              <dt className="text-slate-500">Primary contact</dt>
-              <dd className="font-medium text-slate-900">{tenant.contactName} · {tenant.ownerEmail}</dd>
-            </div>
-            <div>
-              <dt className="text-slate-500">Country</dt>
-              <dd className="font-medium text-slate-900">{tenant.country}</dd>
-            </div>
-            <div>
-              <dt className="text-slate-500">Created</dt>
-              <dd className="font-medium text-slate-900">{new Date(tenant.createdAt).toLocaleDateString()}</dd>
-            </div>
-            <div>
-              <dt className="text-slate-500">Last activity</dt>
-              <dd className="font-medium text-slate-900">
-                {tenant.lastActivityAt ? new Date(tenant.lastActivityAt).toLocaleString() : 'No activity recorded'}
-              </dd>
-            </div>
-          </dl>
-        </Card>
-
-        {/* Subscription & Monitoring Summary */}
-        <Card>
-          <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-2 font-semibold">
-              <ShieldCheck size={18} className="text-blue-600" />
-              Subscription &amp; Usage
-            </h2>
-            <span className="rounded-md bg-blue-100 px-2 py-0.5 text-xs font-semibold capitalize text-blue-800">
-              {tenant.subscription?.plan ?? 'business'} Plan
-            </span>
-          </div>
-          <div className="mt-4 space-y-3 text-sm">
-            <div className="flex justify-between">
-              <span className="text-slate-500">Subscription Status:</span>
-              <StatusBadge status={tenant.status} />
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Expires:</span>
-              <span className="font-medium text-slate-900">
-                {tenant.subscription?.expiry
-                  ? new Date(`${tenant.subscription.expiry}T00:00:00`).toLocaleDateString()
-                  : 'Pending Activation'}
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Days Remaining:</span>
-              <span
-                className={`font-semibold ${
-                  currentDaysRemaining === null
-                    ? 'text-slate-500'
-                    : currentDaysRemaining < 0
-                      ? 'text-red-600'
-                      : currentDaysRemaining <= 30
-                        ? 'text-orange-600'
-                        : 'text-green-700'
-                }`}
-              >
-                {currentDaysRemaining === null
-                  ? '—'
-                  : currentDaysRemaining < 0
-                    ? `Expired (${Math.abs(currentDaysRemaining)}d ago)`
-                    : `${currentDaysRemaining} days`}
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Maximum Users:</span>
-              <strong className="text-slate-900">{tenant.limits.maxUsers}</strong>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Users &amp; Team Members:</span>
-              <strong className="text-slate-900">{tenant.usage.currentUsers}</strong>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Remaining Users:</span>
-              <strong className={tenant.limits.maxUsers - tenant.usage.currentUsers <= 0 ? 'text-amber-700' : 'text-emerald-700'}>
-                {Math.max(0, tenant.limits.maxUsers - tenant.usage.currentUsers)}
-              </strong>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Branches:</span>
-              <strong className="text-slate-900">
-                {tenant.usage.currentBranches} / {tenant.limits.maxBranches}
-              </strong>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Allowed Modules:</span>
-              <span className="font-medium text-blue-700">{tenant.enabledModules.length} enabled</span>
-            </div>
-          </div>
-        </Card>
-
-        {/* Tenant Administrator */}
-        <Card>
-          <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-2 font-semibold">
-              <Users size={18} className="text-blue-600" />
-              Tenant Administrator
-            </h2>
-            <StatusBadge status={tenant.admin.status} />
-          </div>
-          <div className="mt-4 space-y-3 text-sm">
-            <div>
-              <span className="text-slate-500">Name:</span>
-              <div className="font-medium text-slate-900">{tenant.admin.name}</div>
-            </div>
-            <div>
-              <span className="text-slate-500">Email:</span>
-              <div className="font-medium text-slate-900">{tenant.admin.email}</div>
-            </div>
-            <div>
-              <span className="text-slate-500">Invitation Status:</span>
-              <div className="font-medium capitalize text-slate-900">
-                {tenant.admin.status === 'invited' ? 'Invitation Pending Activation' : tenant.admin.status}
-              </div>
-            </div>
-            {tenant.onboarding?.invoice && (
-              <div className="pt-2 border-t border-slate-100">
-                <span className="text-slate-500">Invoice:</span>
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs font-semibold text-slate-800">
-                    {tenant.onboarding.invoice.invoiceNumber}
-                  </span>
-                  <StatusBadge status={tenant.onboarding.invoice.status} />
-                </div>
-              </div>
-            )}
-          </div>
-        </Card>
       </div>
 
       {/* Main Configuration Form */}
-      <form onSubmit={saveConfiguration} className="space-y-6">
+      <form onSubmit={saveConfiguration} className="mt-6 space-y-6">
         {/* Card 1: Allowed Modules */}
-        <Card>
+        <div className={configTab === 'modules' ? 'block' : 'hidden'}>
+        <Card className="glass-card rounded-2xl">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="font-semibold">Allowed ERP modules</h2>
@@ -989,9 +873,11 @@ export function TenantDetailPage() {
             ))}
           </div>
         </Card>
+        </div>
 
         {/* Card 2: Tenant Limits */}
-        <Card>
+        <div className={configTab === 'limits' ? 'space-y-6' : 'hidden'}>
+        <Card className="glass-card rounded-2xl">
           <h2 className="font-semibold">Tenant limits</h2>
           <p className="mt-1 text-sm text-slate-500">
             Limits bounded by Super Admin. Tenant Admin can only provision users and branches up to these thresholds.
@@ -1059,7 +945,7 @@ export function TenantDetailPage() {
         </Card>
 
         {/* Card 3: Subscription Plan & Lifecycle Status */}
-        <Card>
+        <Card className="glass-card rounded-2xl">
           <div className="flex items-center justify-between">
             <h2 className="flex items-center gap-2 font-semibold">
               <Settings2 size={18} className="text-blue-600" />
@@ -1091,9 +977,11 @@ export function TenantDetailPage() {
             </FormField>
           </div>
         </Card>
+        </div>
 
         {/* Card 4: Revenue, Invoicing & Terms */}
-        <Card>
+        <div className={configTab === 'billing' ? 'block' : 'hidden'}>
+        <Card className="glass-card rounded-2xl">
           <div className="flex items-center justify-between">
             <h2 className="font-semibold">Subscription pricing, discounts &amp; payment terms</h2>
             <Button
@@ -1165,53 +1053,19 @@ export function TenantDetailPage() {
             <strong>{formatCurrency(convertedRevenue, baseCurrency)}</strong>
           </div>
         </Card>
-
-        {/* Danger Zone */}
-        <Card className="mt-6 border-red-200 bg-red-50/20">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h3 className="text-sm font-semibold text-red-900">Danger Zone</h3>
-              <p className="mt-1 text-xs text-red-700">
-                {tenant.status === 'suspended'
-                  ? 'Permanently delete this company, its user accounts, and all tenant records. This cannot be undone.'
-                  : 'A company must be suspended before it can be deleted.'}
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              {tenant.status !== 'suspended' ? (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  leftIcon={<Power size={14} />}
-                  onClick={() => setStatusConfirm(true)}
-                >
-                  Suspend Company
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  variant="danger"
-                  size="sm"
-                  leftIcon={<Trash2 size={14} />}
-                  onClick={() => setDeleteConfirm(true)}
-                >
-                  Delete Company
-                </Button>
-              )}
-            </div>
-          </div>
-        </Card>
+        </div>
 
         {/* Submit */}
-        <div className="flex justify-end gap-3">
-          <Button type="button" variant="secondary" onClick={() => form.reset()}>
-            Discard Changes
-          </Button>
-          <Button type="submit" leftIcon={<Save size={16} />} isLoading={configure.isPending}>
-            Save Configuration
-          </Button>
-        </div>
+        {hasUnsavedChanges && (
+          <div className="flex justify-end gap-3">
+            <Button type="button" variant="secondary" onClick={handleDiscardChanges}>
+              Discard Changes
+            </Button>
+            <Button type="submit" leftIcon={<Save size={16} />} isLoading={configure.isPending}>
+              Save Configuration
+            </Button>
+          </div>
+        )}
       </form>
 
       {/* Confirmation Dialogs & Modals */}

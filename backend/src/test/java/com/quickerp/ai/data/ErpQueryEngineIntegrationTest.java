@@ -63,14 +63,23 @@ class ErpQueryEngineIntegrationTest {
             put(c,"tenant-a","sales.invoices","invoice-c","{\"id\":\"invoice-c\",\"tenantId\":\"tenant-a\",\"branchId\":\"branch-a\",\"customerId\":\"customer-a\",\"invoiceDate\":\"2026-10-16\",\"status\":\"posted\",\"currency\":\"LKR\",\"totalAmount\":2000}",false);
             put(c,"tenant-a","sales.invoices","invoice-d","{\"id\":\"invoice-d\",\"tenantId\":\"tenant-a\",\"branchId\":\"branch-a\",\"status\":\"draft\",\"currency\":\"USD\",\"totalAmount\":500}",false);
             put(c,"tenant-a","sales.invoices","invoice-e","{\"id\":\"invoice-e\",\"tenantId\":\"tenant-a\",\"branchId\":\"branch-b\",\"status\":\"posted\",\"currency\":\"USD\",\"totalAmount\":999}",false);
+            put(c,"tenant-a","sales.returns","return-a","{\"id\":\"return-a\",\"tenantId\":\"tenant-a\",\"branchId\":\"branch-a\",\"status\":\"completed\",\"reason\":\"private note\"}",false);
+            put(c,"tenant-a","sales.creditNotes","credit-a","{\"id\":\"credit-a\",\"tenantId\":\"tenant-a\",\"branchId\":\"branch-a\",\"status\":\"posted\",\"currency\":\"USD\",\"amount\":10,\"reason\":\"private note\"}",false);
+            put(c,"tenant-a","purchases.returns","purchase-return-a","{\"id\":\"purchase-return-a\",\"tenantId\":\"tenant-a\",\"branchId\":\"branch-a\",\"status\":\"completed\",\"reason\":\"private note\"}",false);
+            put(c,"tenant-a","inventory.warehouses","warehouse-a","{\"id\":\"warehouse-a\",\"tenantId\":\"tenant-a\",\"branchId\":\"branch-a\",\"name\":\"Main\",\"code\":\"WH-1\",\"managerId\":\"private-manager\"}",false);
+            put(c,"tenant-a","inventory.locations","location-a","{\"id\":\"location-a\",\"tenantId\":\"tenant-a\",\"branchId\":\"branch-a\",\"warehouseId\":\"warehouse-a\",\"name\":\"Shelf\",\"code\":\"LOC-1\",\"description\":\"private note\"}",false);
+            put(c,"tenant-a","inventory.locations","location-b","{\"id\":\"location-b\",\"tenantId\":\"tenant-a\",\"branchId\":\"branch-b\",\"warehouseId\":\"warehouse-b\",\"name\":\"Other\"}",false);
             put(c,"tenant-a","purchases.orders","po-a","{\"id\":\"po-a\",\"tenantId\":\"tenant-a\",\"branchId\":\"branch-a\",\"supplierId\":\"supplier-a\",\"status\":\"issued\"}",false);
+            put(c,"tenant-a","purchases.requests","pr-a","{\"id\":\"pr-a\",\"tenantId\":\"tenant-a\",\"branchId\":\"branch-a\",\"referenceNumber\":\"PR-1\",\"status\":\"submitted\",\"reason\":\"private note\"}",false);
+            put(c,"tenant-a","purchases.requests","pr-b","{\"id\":\"pr-b\",\"tenantId\":\"tenant-a\",\"branchId\":\"branch-b\",\"status\":\"draft\"}",false);
+            put(c,"tenant-a","hr.attendance","att-a","{\"id\":\"att-a\",\"tenantId\":\"tenant-a\",\"branchId\":\"branch-a\",\"employeeId\":\"employee-a\",\"date\":\"2026-10-15\",\"status\":\"present\",\"overtimeHours\":2,\"exception\":\"private note\"}",false);
             put(c,"tenant-a","purchases.receipts","grn-a","{\"id\":\"grn-a\",\"tenantId\":\"tenant-a\",\"branchId\":\"branch-a\",\"purchaseOrderId\":\"po-a\",\"status\":\"completed\"}",false);
             put(c,"tenant-a","inventory.balances","stock-a","{\"id\":\"stock-a\",\"tenantId\":\"tenant-a\",\"branchId\":\"branch-a\",\"productId\":\"product-a\",\"quantityAvailable\":12.5}",false);
             return null;
         });
         engine = new ErpQueryEngine(db, mapper, new AppProperties.Ai());
-        scope = new AccessContext("tenant-a","user-a","role-a", Set.of("customers.view","suppliers.suppliers.view","products.view","sales.view","purchase.view","grn.view","inventory.stock.view","leads.view","quotation.create","purchases.requests.create","crm.activities.create"),
-                Set.of("chatbot","customers","suppliers","products","sales","purchases","inventory","stock","crm"),List.of("branch-a"),"branch-a");
+        scope = new AccessContext("tenant-a","user-a","role-a", Set.of("customers.view","suppliers.suppliers.view","products.view","sales.view","purchase.view","grn.view","inventory.stock.view","inventory.warehouses.view","inventory.locations.view","leads.view","quotation.create","purchases.requests.create","purchases.requests.view","hr.attendance.view","crm.activities.create"),
+                Set.of("chatbot","customers","suppliers","products","sales","purchases","inventory","stock","crm","hr"),List.of("branch-a"),"branch-a");
     }
     private static void put(Connection c,String tenant,String collection,String id,String json,boolean deleted) throws Exception {
         try (var s=c.prepareStatement("INSERT INTO erp_records(tenant_id,collection,record_id,data,deleted,change_seq) VALUES(?,?,?,?::jsonb,?,nextval('erp_change_seq'))")) {
@@ -82,6 +91,32 @@ class ErpQueryEngineIntegrationTest {
         try (Connection c=source.getConnection();Statement s=c.createStatement()) {s.execute("DROP SCHEMA " + schema + " CASCADE");}
     }
     private Filter f(String field,String op,String json) throws Exception {return new Filter(field,op,mapper.readTree(json));}
+
+    @Test void newResourcesRespectBranchPermissionsAndFieldAllowlist() {
+        var requests = engine.query(new Query("purchase_requests", null, List.of(), "and", List.of(), null, 25, 0, null), scope);
+        assertEquals(1, requests.path("count").asInt());
+        assertFalse(requests.toString().contains("private note"));
+        var attendance = engine.query(new Query("attendance", null, List.of(), "and", List.of(), null, 25, 0, null), scope);
+        assertEquals(1, attendance.path("count").asInt());
+        assertFalse(attendance.toString().contains("exception"));
+        var denied = new AccessContext(scope.tenantId(),scope.userId(),scope.roleId(),Set.of("purchase.view"),scope.enabledModules(),scope.allowedBranchIds(),scope.branchId());
+        assertEquals(404, assertThrows(ApiException.class, () -> engine.schema("attendance", denied)).getStatus());
+    }
+
+    @Test void returnsAndLocationsAreBranchScopedWithSafeFields() {
+        for (String key : List.of("sales_returns", "credit_notes", "purchase_returns", "warehouses", "stock_locations")) {
+            var result = engine.query(new Query(key, null, List.of(), "and", List.of(), null, 25, 0, null), scope);
+            assertEquals(1, result.path("count").asInt(), key);
+            assertFalse(result.toString().contains("private note"), key);
+            assertFalse(result.toString().contains("private-manager"), key);
+        }
+        assertEquals("LOC-1", engine.query(new Query("stock_locations", List.of("code"), List.of(), "and", List.of(), null, 25, 0, null), scope)
+                .path("data").get(0).path("code").asText());
+        AccessContext noWarehouse = new AccessContext(scope.tenantId(),scope.userId(),scope.roleId(),Set.of("inventory.stock.view"),
+                scope.enabledModules(),scope.allowedBranchIds(),scope.branchId());
+        assertEquals(404, assertThrows(ApiException.class, () -> engine.schema("warehouses", noWarehouse)).getStatus());
+        assertFalse(engine.schema("credit_notes", scope).toString().contains("aggregatable\":true"));
+    }
 
     @Test void discoverySchemaAndTenantBranchIsolation() throws Exception {
         assertTrue(engine.discover(scope).path("data").size() >= 6);

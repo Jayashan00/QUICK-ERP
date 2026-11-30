@@ -15,7 +15,7 @@ export function NavigationSection({ section, collapsed, onNavigate }: Navigation
       {section.title && (
         <h2
           className={cn(
-            'mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400',
+            'mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-purple-200/60',
             collapsed && 'lg:sr-only',
           )}
         >

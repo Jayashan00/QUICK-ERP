@@ -9,6 +9,7 @@ import com.quickerp.ai.AiRateLimitService;
 import com.quickerp.ai.AiToolOrchestrator;
 import com.quickerp.ai.tools.AiToolRegistry;
 import com.quickerp.ai.tools.AiToolDispatcher;
+import com.quickerp.ai.platform.PlatformAiTools;
 import com.quickerp.ai.mcp.QuickErpMcpClient;
 import com.quickerp.ai.data.ErpDataGateway;
 import com.quickerp.ai.data.ErpKnowledgeService;
@@ -304,9 +305,12 @@ public class CoreConfig {
     @Bean public AiToolRegistry aiToolRegistry(ErpDataGateway gateway, ObjectMapper mapper) {
         return new AiToolRegistry(gateway, mapper);
     }
+    @Bean public PlatformAiTools platformAiTools(Db db, ObjectMapper mapper) {
+        return new PlatformAiTools(db, mapper);
+    }
     @Bean public AiToolDispatcher aiToolDispatcher(AiToolRegistry registry, ErpDataGateway gateway,
-                                                   AiAccessService access, AuthService auth) {
-        return new AiToolDispatcher(registry, gateway, access, auth);
+                                                   AiAccessService access, AuthService auth, PlatformAiTools platform) {
+        return new AiToolDispatcher(registry, gateway, access, auth, platform);
     }
     @Bean public QuickErpMcpClient quickErpMcpClient(AppProperties properties, ObjectMapper mapper, AiToolRegistry registry) {
         return new QuickErpMcpClient(properties.getAi(), mapper, registry);

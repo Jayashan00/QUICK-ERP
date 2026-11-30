@@ -13,12 +13,15 @@ import com.quickerp.config.AppProperties;
 import com.quickerp.core.TokenService;
 import com.quickerp.core.ApiException;
 import com.quickerp.core.AuthService;
+import io.modelcontextprotocol.client.McpClient;
+import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.sql.DriverManager;
 import java.util.UUID;
+import java.time.Duration;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -62,6 +65,8 @@ class QuickErpMcpHttpIntegrationTest {
             statement.execute("INSERT INTO app_users(id,tenant_id,email,role_id,profile) VALUES "
                     + "('mcp-user','mcp-tenant','mcp@example.test','mcp-role',"
                     + "'{\"allowedBranchIds\":[\"mcp-branch\"],\"defaultBranchId\":\"mcp-branch\"}')");
+            statement.execute("INSERT INTO app_users(id,tenant_id,email,role_id,super_admin,profile) VALUES "
+                    + "('mcp-platform-admin','platform','platform@example.test','role-003',true,'{}')");
             statement.execute("INSERT INTO erp_records(tenant_id,collection,record_id,data,change_seq) VALUES "
                     + "('mcp-tenant','core.roles','mcp-role',"
                     + "'{\"id\":\"mcp-role\",\"tenantId\":\"mcp-tenant\",\"permissions\":[\"customers.view\"],\"isActive\":true}',nextval('erp_change_seq'))");
@@ -105,6 +110,42 @@ class QuickErpMcpHttpIntegrationTest {
         String bearer = "Bearer " + tokens.issue("mcp-user", "mcp-tenant", false).token();
         assertThrows(ApiException.class,
                 () -> client.execute("discover_erp_resources", mapper.createObjectNode(), bearer, "other-branch"));
+    }
+
+    @Test void platformKnowledgeUsesTheSameMcpTransportWithoutTenantDataAccess() {
+        var settings = new AppProperties.Ai();
+        settings.setMcpUrl("http://127.0.0.1:" + port + "/api/v1/mcp");
+        var client = new QuickErpMcpClient(settings, mapper, registry);
+        String bearer = "Bearer " + tokens.issue("mcp-platform-admin", "platform", true).token();
+        var knowledge = client.execute("search_platform_knowledge", mapper.createObjectNode()
+                .put("search", "subscriptions"), bearer, null);
+        assertEquals("SUCCESS", knowledge.path("status").asText());
+        assertThrows(ApiException.class, () -> client.execute("query_erp_records", mapper.createObjectNode()
+                .put("resource", "customers"), bearer, null));
+    }
+
+    @Test void toolDiscoveryIsFilteredForEachAuthenticatedAudience() {
+        String platformBearer = "Bearer " + tokens.issue("mcp-platform-admin", "platform", true).token();
+        String tenantBearer = "Bearer " + tokens.issue("mcp-user", "mcp-tenant", false).token();
+        var platformNames = visibleTools(platformBearer, null);
+        var tenantNames = visibleTools(tenantBearer, "mcp-branch");
+        assertTrue(platformNames.contains("get_subscription_plans"));
+        assertFalse(platformNames.contains("query_erp_records"));
+        assertTrue(tenantNames.contains("query_erp_records"));
+        assertFalse(tenantNames.contains("get_subscription_plans"));
+    }
+
+    private Set<String> visibleTools(String bearer, String branch) {
+        var transport = HttpClientStreamableHttpTransport.builder("http://127.0.0.1:" + port)
+                .endpoint("/api/v1/mcp")
+                .httpRequestCustomizer((builder, method, uri, body, context) -> {
+                    builder.header("Authorization", bearer);
+                    if (branch != null) builder.header("X-ERP-Branch", branch);
+                }).build();
+        try (var client = McpClient.sync(transport).requestTimeout(Duration.ofSeconds(10)).build()) {
+            client.initialize();
+            return client.listTools().tools().stream().map(tool -> tool.name()).collect(java.util.stream.Collectors.toSet());
+        }
     }
 
     @Test void geminiToolLoopCanUseTheMcpTransport() throws Exception {

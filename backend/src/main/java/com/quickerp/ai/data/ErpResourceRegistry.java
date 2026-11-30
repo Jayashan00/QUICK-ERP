@@ -31,7 +31,8 @@ public final class ErpResourceRegistry {
             "expenses", "Expense records have no currency field; amount aggregation is disabled.",
             "employees", "Salary and personal or banking fields are intentionally excluded.",
             "sales_invoices", "Invoice face values are not net revenue; credits and returns require separate validated metrics.",
-            "purchase_invoices", "Invoice amounts are not cash paid; payment and return effects are not netted.");
+            "purchase_invoices", "Invoice amounts are not cash paid; payment and return effects are not netted.",
+            "credit_notes", "Credit note amounts are not net revenue and cannot be aggregated without posting and refund semantics.");
     private ErpResourceRegistry() {}
 
     public static List<Resource> all() { return List.copyOf(VERIFIED.values()); }
@@ -75,18 +76,32 @@ public final class ErpResourceRegistry {
                 "id:t:s,branchId:t,referenceNumber:t:s,salesOrderId:t,deliveryDate:d,status:t,warehouseId:t");
         add(out, "sales_invoices", "Sales invoices", "sales.invoices", "sales", "sales.view", true, "currency",
                 "id:t:s,branchId:t,referenceNumber:t:s,customerId:t,customerName:t:s,salesOrderId:t,deliveryNoteId:t,invoiceDate:d,dueDate:d,status:t,currency:t,totalAmount:n:a,paidAmount:n:a,outstandingAmount:n:a,createdAt:d");
+        add(out, "sales_returns", "Sales returns", "sales.returns", "sales", "sales.view", true, null,
+                "id:t:s,branchId:t,referenceNumber:t:s,customerId:t,salesOrderId:t,deliveryNoteId:t,invoiceId:t,warehouseId:t,status:t,creditNoteId:t,createdAt:d");
+        add(out, "credit_notes", "Credit notes", "sales.creditNotes", "sales", "sales.view", true, "currency",
+                "id:t:s,branchId:t,referenceNumber:t:s,customerId:t,salesReturnId:t,invoiceId:t,issueDate:d,status:t,currency:t,amount:n,accountingStatus:t,appliedAmount:n,unappliedAmount:n,createdAt:d");
         add(out, "purchase_orders", "Purchase orders", "purchases.orders", "purchases", "purchase.view", true, "currency",
                 "id:t:s,branchId:t,referenceNumber:t:s,supplierId:t,supplierName:t:s,orderDate:d,expectedDeliveryDate:d,status:t,currency:t,totalAmount:n:a,createdAt:d");
+        add(out, "purchase_requests", "Purchase requests", "purchases.requests", "purchases", "purchases.requests.view", true, null,
+                "id:t:s,branchId:t,referenceNumber:t:s,requesterId:t,departmentId:t,warehouseId:t,priority:t,requiredDate:d,status:t,createdAt:d");
         add(out, "goods_receipts", "Goods receipts", "purchases.receipts", "purchases", "grn.view", true, null,
                 "id:t:s,branchId:t,referenceNumber:t:s,purchaseOrderId:t,supplierId:t,receivedDate:d,status:t,createdAt:d");
         add(out, "purchase_invoices", "Purchase invoices", "purchases.invoices", "purchases", "purchaseInvoice.view", true, "currency",
                 "id:t:s,branchId:t,referenceNumber:t:s,purchaseOrderId:t,grnId:t,supplierId:t,supplierInvoiceNumber:t:s,invoiceDate:d,dueDate:d,status:t,currency:t,totalAmount:n:a,paidAmount:n:a");
+        add(out, "purchase_returns", "Purchase returns", "purchases.returns", "purchases", "purchase.view", true, null,
+                "id:t:s,branchId:t,referenceNumber:t:s,purchaseOrderId:t,grnId:t,supplierId:t,warehouseId:t,status:t,createdAt:d");
+        add(out, "warehouses", "Warehouses", "inventory.warehouses", "inventory", "inventory.warehouses.view", true, null,
+                "id:t:s,branchId:t,name:t:s,code:t:s,type:t,isDefault:b,isActive:b,createdAt:d");
+        add(out, "stock_locations", "Stock locations", "inventory.locations", "inventory", "inventory.locations.view", true, null,
+                "id:t:s,branchId:t,warehouseId:t,name:t:s,code:t:s,type:t,zone:t,isActive:b,createdAt:d");
         add(out, "stock_balances", "Stock balances", "inventory.balances", "inventory", "inventory.stock.view", true, null,
                 "id:t:s,branchId:t,warehouseId:t,locationId:t,productId:t,quantityOnHand:n:a,quantityCommitted:n:a,quantityReserved:n:a,quantityAvailable:n:a,quantityInTransit:n:a,reorderLevel:n:a,lastMovementAt:d");
         add(out, "stock_movements", "Stock movements", "inventory.movements", "inventory", "inventory.view_movements", true, null,
                 "id:t:s,branchId:t,warehouseId:t,locationId:t,productId:t,type:t,quantity:n:a,referenceNumber:t:s,createdAt:d");
         add(out, "employees", "Employees", "hr.employees", "hr", "hr.employees.view", true, null,
                 "id:t:s,branchId:t,employeeCode:t:s,firstName:t:s,lastName:t:s,departmentId:t,departmentName:t,designationId:t,designationName:t,status:t,dateOfJoining:d");
+        add(out, "attendance", "Attendance", "hr.attendance", "hr", "hr.attendance.view", true, null,
+                "id:t:s,branchId:t,employeeId:t,date:d,status:t,source:t,overtimeHours:n:a");
         add(out, "expenses", "Expense records", "accounting.expenses", "finance", "finance.expenses.view", true, null,
                 "id:t:s,branchId:t,date:d,reference:t:s,category:t,status:t,accountId:t,amount:n");
         add(out, "projects", "Projects", "projects.projects", "projects", "projects.projects.view", true, "currency",

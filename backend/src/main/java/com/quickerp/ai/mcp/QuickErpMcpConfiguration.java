@@ -56,7 +56,6 @@ public class QuickErpMcpConfiguration {
                 Principal principal = auth.authenticate(header.substring(7).trim());
                 AccessContext scope = access.resolve(principal,
                         http.getHeader("X-ERP-Branch"), Intent.UNSUPPORTED);
-                if ("platform".equals(scope.tenantId())) throw ApiException.forbidden("MCP tenant data is unavailable to platform users.");
                 http.setAttribute(SCOPE, scope);
                 http.setAttribute(PRINCIPAL, principal);
                 http.setAttribute(BEARER, header);
@@ -117,6 +116,10 @@ public class QuickErpMcpConfiguration {
         }
         return McpServer.sync(transport).serverInfo("quick-erp-mcp", "1.0.0")
                 .capabilities(McpSchema.ServerCapabilities.builder().tools(false).build())
+                .addToolFilter((context, tool) -> {
+                    Object value = context.get("scope");
+                    return value instanceof AccessContext scope && registry.available(scope).containsKey(tool.name());
+                })
                 .tools(tools).build();
     }
 }

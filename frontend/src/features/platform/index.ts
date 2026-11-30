@@ -1,6 +1,7 @@
 export * from './pages/AuditLogsPage';
 export * from './pages/PlatformDashboardPage';
 export * from './pages/PlatformHealthPage';
+export * from './pages/PlatformPaymentsPage';
 export * from './pages/PlatformSettingsPage';
 export * from './pages/PlatformUsersPage';
 export * from './pages/TenantDetailPage';
