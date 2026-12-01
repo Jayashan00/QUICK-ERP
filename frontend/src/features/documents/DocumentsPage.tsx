@@ -1,3 +1,4 @@
+import { formatDate } from '@/shared/utils/formatters';
 import { ModuleDashboardPanel } from '@/features/dashboard/components/ModuleDashboard';
 import { useSearchParams } from 'react-router-dom';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -236,7 +237,7 @@ export function DocumentsPage() {
               <div><button className="font-medium text-blue-700" onClick={() => preview(row.id)}>{row.title}</button><p className="text-xs text-slate-500">{row.name} · {Math.ceil(row.sizeBytes / 1024)} KB{row.sensitive ? ' · Sensitive' : ''}</p></div>,
               categories.find((item) => item.id === row.category)?.name ?? row.category,
               `${row.entityType} · ${row.entityReference}`,
-              <div>{new Date(row.uploadedAt).toLocaleDateString()}<p className="text-xs">{row.uploadedBy}</p></div>,
+              <div>{formatDate(row.uploadedAt)}<p className="text-xs">{row.uploadedBy}</p></div>,
               `${row.expiryDate ?? '—'} · ${svc.expiryStatus(row)}`,
               `v${row.versions.length}`,
               <div className="flex flex-wrap gap-1">

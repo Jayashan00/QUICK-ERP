@@ -1,3 +1,4 @@
+import { formatDateTime } from '@/shared/utils/formatters';
 import { CheckCircle2, Clock3, XCircle } from 'lucide-react';
 import { EmptyState } from '@/shared/components/feedback/EmptyState';
 import type { ApprovalHistoryEntry } from '@/shared/types/approval';
@@ -16,7 +17,7 @@ export function ApprovalTimeline({ history }: { history?: ApprovalHistoryEntry[]
             <div className="min-w-0 flex-1 border-b border-slate-100 pb-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sm font-semibold capitalize text-slate-900">{entry.status}</span>
-                <time className="text-xs text-slate-500">{new Date(entry.timestamp).toLocaleString()}</time>
+                <time className="text-xs text-slate-500">{formatDateTime(entry.timestamp)}</time>
               </div>
               <div className="mt-1 text-xs text-slate-600">{entry.actorName}</div>
               {entry.remarks && <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">{entry.remarks}</p>}

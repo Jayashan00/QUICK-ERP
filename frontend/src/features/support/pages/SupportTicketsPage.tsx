@@ -1,3 +1,4 @@
+import { formatDate, formatDateTime } from '@/shared/utils/formatters';
 import { ModuleDashboardPage } from "@/features/dashboard/components/ModuleDashboard";
 import { useState } from "react";
 import { Download, Headphones, Plus } from "lucide-react";
@@ -147,13 +148,13 @@ function SupportTicketList() {
       key: "createdAt",
       header: "Created",
       sortable: true,
-      render: (row) => new Date(row.createdAt).toLocaleDateString(),
+      render: (row) => formatDate(row.createdAt),
     },
     {
       key: "updatedAt",
       header: "Updated",
       sortable: true,
-      render: (row) => new Date(row.updatedAt).toLocaleString(),
+      render: (row) => formatDateTime(row.updatedAt),
     },
   ];
   const exportTickets = async () => {
@@ -265,7 +266,7 @@ function SupportTicketList() {
                     </p>
                     <p className="mt-1 text-xs text-slate-500">
                       {activity.action} ·{" "}
-                      {new Date(activity.at).toLocaleString()}
+                      {formatDateTime(activity.at)}
                     </p>
                   </button>
                 ))

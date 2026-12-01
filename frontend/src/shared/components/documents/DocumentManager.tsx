@@ -1,3 +1,4 @@
+import { formatDate } from '@/shared/utils/formatters';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -91,7 +92,7 @@ export function DocumentManager({ documents, isLoading, error, canUpload, canDow
           : documents.length === 0 ? <EmptyState title="No documents" message="Upload supporting files to link them with this record." />
             : <div className="divide-y divide-slate-100">{documents.map((document) => (
               <div key={document.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex min-w-0 gap-3"><div className="rounded-lg bg-blue-50 p-2 text-blue-600"><FileText size={18} /></div><div className="min-w-0"><div className="truncate text-sm font-semibold text-slate-900">{document.name}</div><div className="mt-1 text-xs text-slate-500">{document.category} · {(document.sizeBytes / 1024).toFixed(1)} KB · {document.mimeType}</div><div className="mt-1 text-xs text-slate-500">{document.entityReference || 'No linked record'}{document.expiryDate ? ` · Expires ${new Date(document.expiryDate).toLocaleDateString()}` : ''}</div></div></div>
+                <div className="flex min-w-0 gap-3"><div className="rounded-lg bg-blue-50 p-2 text-blue-600"><FileText size={18} /></div><div className="min-w-0"><div className="truncate text-sm font-semibold text-slate-900">{document.name}</div><div className="mt-1 text-xs text-slate-500">{document.category} · {(document.sizeBytes / 1024).toFixed(1)} KB · {document.mimeType}</div><div className="mt-1 text-xs text-slate-500">{document.entityReference || 'No linked record'}{document.expiryDate ? ` · Expires ${formatDate(document.expiryDate)}` : ''}</div></div></div>
                 <div className="flex flex-wrap gap-2">
                   {canDownload && <Button variant="secondary" size="sm" leftIcon={<Download size={14} />} onClick={() => onDownload?.(document)}>Download</Button>}
                   {canDelete && <Button variant="ghost" size="sm" className="text-red-600" leftIcon={<Trash2 size={14} />} onClick={() => setDeletingDocument(document)}>Remove</Button>}
