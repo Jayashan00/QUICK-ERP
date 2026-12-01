@@ -3,8 +3,7 @@
  *
  * Tenant mode (signed-in users):
  *   1. Loads every registered collection for the user's tenant from GET /state.
- *      Collections the tenant has never saved are seeded from the built-in
- *      starter data (records of other tenants are dropped first).
+ *      Unsaved tenant collections start empty; bundled demo data is never uploaded.
  *   2. After each successful mutation, and every few seconds, compares every
  *      collection with the last saved snapshot and sends only the changed
  *      records to POST /state/batch.
@@ -25,7 +24,6 @@ import {
   decodeCollection,
   diffCollection,
   encodeCollection,
-  restrictToTenant,
   type CollectionChange,
   type EncodedCollection,
   type StoredRecord,
@@ -234,10 +232,11 @@ class PersistenceBridge {
       this.loadedKeys.add(accessor.key);
       const stored = grouped.get(accessor.key);
       if (known.has(accessor.key) || stored) {
-        decodeCollection(accessor, stored ?? []);
+        if (scopeId !== 'platform' && !stored?.length && accessor.kind === 'value') accessor.set([]);
+        else decodeCollection(accessor, stored ?? []);
         this.snapshot.set(accessor.key, encodeCollection(accessor));
       } else {
-        restrictToTenant(accessor, scopeId);
+        if (scopeId !== 'platform') accessor.set([]);
         seeding.push(accessor.key);
       }
     }
@@ -326,6 +325,36 @@ class PersistenceBridge {
     if (this.mode === 'idle') return;
     await this.flush([], Boolean(options.requireSaved));
     if (this.mode === 'tenant') await this.pull();
+  }
+
+  /** Records a row created by a dedicated backend endpoint so the next flush does not create it again. */
+  acceptServerCreatedRecord(collection: string, recordId: string, data: unknown, version: number): void {
+    if (this.mode !== 'tenant') return;
+    this.setVersion(collection, recordId, version);
+    const snapshot = new Map(this.snapshot.get(collection) ?? []);
+    snapshot.set(recordId, jsonOf(data));
+    const accessor = getStateAccessor(collection);
+    if (accessor?.kind === 'list') {
+      const oldOrder = snapshot.get(ORDER_RECORD);
+      const ids: string[] = oldOrder ? JSON.parse(oldOrder) as string[] : [];
+      snapshot.set(ORDER_RECORD, jsonOf([recordId, ...ids.filter((id) => id !== recordId)]));
+    }
+    this.snapshot.set(collection, snapshot);
+  }
+
+  /** Keeps a completed server deletion from being sent again by the next local sync. */
+  acceptServerDeletedRecord(collection: string, recordId: string, version: number): void {
+    if (this.mode !== 'tenant') return;
+    this.setVersion(collection, recordId, version);
+    const snapshot = new Map(this.snapshot.get(collection) ?? []);
+    snapshot.delete(recordId);
+    const accessor = getStateAccessor(collection);
+    if (accessor?.kind === 'list') {
+      const oldOrder = snapshot.get(ORDER_RECORD);
+      const ids: string[] = oldOrder ? JSON.parse(oldOrder) as string[] : [];
+      snapshot.set(ORDER_RECORD, jsonOf(ids.filter((id) => id !== recordId)));
+    }
+    this.snapshot.set(collection, snapshot);
   }
 
   private async tick() {
