@@ -1,3 +1,4 @@
+import { formatDateTime } from '@/shared/utils/formatters';
 import { ModuleDashboardPanel } from '@/features/dashboard/components/ModuleDashboard';
 import { PageContainer } from '@/shared/components/layout/PageContainer';
 import { PageHeader } from '@/shared/components/layout/PageHeader';
@@ -25,7 +26,7 @@ function PosDetailedReports({ overview }: { overview: ModuleDashboardOverview })
     </SummaryCard>
     <SummaryCard title="Shift Z-Reports" subtitle="All shifts opened in selected period; each shift retains its complete lifetime totals">
       {details.shifts.length ? <div className="space-y-4">{details.shifts.map(shift => <article key={shift.id} className="rounded-lg border border-slate-200 p-4 text-sm">
-        <div className="flex flex-wrap justify-between gap-2"><strong>{shift.cashier} / {new Date(shift.openedAt).toLocaleString()}</strong><StatusBadge status={shift.status} /></div>
+        <div className="flex flex-wrap justify-between gap-2"><strong>{shift.cashier} / {formatDateTime(shift.openedAt)}</strong><StatusBadge status={shift.status} /></div>
         <dl className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{[
           ['Sales', shift.transactions.toLocaleString()], ['Gross', formatMoney(shift.gross)], ['Refunds', formatMoney(shift.refunds)], ['Opening cash', formatMoney(shift.openingCash)], ['Cash in / out', `${formatMoney(shift.cashIn)} / ${formatMoney(shift.cashOut)}`], ['Expected cash', formatMoney(shift.expected)], ['Counted cash', shift.counted === undefined ? 'Pending' : formatMoney(shift.counted)], ['Variance', shift.counted === undefined ? 'Pending' : formatMoney(shift.counted - shift.expected)], ['Approved by', shift.approvedBy ?? 'Pending'],
         ].map(([label, value]) => <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd className="mt-1 font-medium text-slate-900">{value}</dd></div>)}</dl>

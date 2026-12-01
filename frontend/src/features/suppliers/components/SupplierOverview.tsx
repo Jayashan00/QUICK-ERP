@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 
 import { Card } from '@/shared/components/common/Card';
+import { formatDate } from '@/shared/utils/formatters';
 import type { Supplier } from '../types/supplier';
 import { SupplierStatusBadge } from './SupplierStatusBadge';
 import {
@@ -31,19 +32,11 @@ interface SupplierOverviewProps {
 
 export function SupplierOverview({ supplier }: SupplierOverviewProps) {
   const formattedCreated = supplier.createdAt
-    ? new Date(supplier.createdAt).toLocaleDateString(undefined, {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-      })
+    ? formatDate(supplier.createdAt)
     : '—';
 
   const formattedUpdated = supplier.updatedAt
-    ? new Date(supplier.updatedAt).toLocaleDateString(undefined, {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-      })
+    ? formatDate(supplier.updatedAt)
     : '—';
 
   const categoryLabel = supplier.category

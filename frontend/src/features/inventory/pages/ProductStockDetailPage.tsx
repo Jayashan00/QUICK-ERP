@@ -1,3 +1,4 @@
+import { formatDateTime } from '@/shared/utils/formatters';
 import { useState } from "react";
 import {
   Link,
@@ -283,10 +284,7 @@ export function ProductStockDetailPage() {
                 {data.recentMovements.map((item) => (
                   <tr key={item.id}>
                     <td>
-                      {new Intl.DateTimeFormat(undefined, {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                      }).format(new Date(item.movementDate))}
+                      {formatDateTime(item.movementDate)}
                     </td>
                     <td>
                       <StatusBadge status={item.type} />

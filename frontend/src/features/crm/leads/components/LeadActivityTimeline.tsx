@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/shared/components/common/Button";
+import { formatDate as formatErpDate, formatDateTime } from '@/shared/utils/formatters';
 import { IconButton } from "@/shared/components/common/IconButton";
 import { ErrorState } from "@/shared/components/feedback/ErrorState";
 import { Skeleton } from "@/shared/components/feedback/Skeleton";
@@ -73,20 +74,7 @@ function formatDate(
   if (!value) {
     return "No date scheduled";
   }
-
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return new Intl.DateTimeFormat("en-US", { dateStyle: "medium" }).format(
-      new Date(`${value}T00:00:00`),
-    );
-  }
-
-  return new Intl.DateTimeFormat(
-    "en-US",
-    {
-      dateStyle: "medium",
-      timeStyle: "short",
-    },
-  ).format(new Date(value));
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? formatErpDate(value) : formatDateTime(value);
 }
 
 export function LeadActivityTimeline({

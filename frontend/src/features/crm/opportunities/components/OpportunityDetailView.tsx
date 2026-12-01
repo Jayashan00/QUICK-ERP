@@ -1,3 +1,4 @@
+import { formatDate, formatDateTime } from '@/shared/utils/formatters';
 import { Calendar, User, Building, Clock } from 'lucide-react';
 import { StatusBadge } from '@/shared/components/common/StatusBadge';
 import { Card } from '@/shared/components/common/Card';
@@ -49,7 +50,7 @@ export function OpportunityDetailView({ opportunity }: OpportunityDetailViewProp
           <div className="mt-2 flex items-center gap-2 text-lg font-bold text-slate-900">
             <Calendar size={18} className="text-slate-400" />
             {opportunity.expectedCloseDate
-              ? new Date(opportunity.expectedCloseDate).toLocaleDateString()
+              ? formatDate(opportunity.expectedCloseDate)
               : 'Not set'}
           </div>
           <div className="mt-1 text-xs text-slate-500">Target close timeframe</div>
@@ -115,7 +116,7 @@ export function OpportunityDetailView({ opportunity }: OpportunityDetailViewProp
                   <Clock size={16} className="text-slate-400" />
                   <span>
                     {opportunity.lastActivityAt
-                      ? new Date(opportunity.lastActivityAt).toLocaleString()
+                      ? formatDateTime(opportunity.lastActivityAt)
                       : 'No recent activity'}
                   </span>
                 </div>
@@ -157,7 +158,7 @@ export function OpportunityDetailView({ opportunity }: OpportunityDetailViewProp
                 <div className="text-xs font-semibold text-slate-900">Stage: {opportunity.stage}</div>
                 <div className="text-xs text-slate-500">Current active stage for this opportunity</div>
                 <div className="mt-1 text-[11px] text-slate-400">
-                  Updated: {new Date(opportunity.updatedAt).toLocaleString()}
+                  Updated: {formatDateTime(opportunity.updatedAt)}
                 </div>
               </div>
 
@@ -168,7 +169,7 @@ export function OpportunityDetailView({ opportunity }: OpportunityDetailViewProp
                   Created as code <span className="font-mono">{opportunity.code}</span>
                 </div>
                 <div className="mt-1 text-[11px] text-slate-400">
-                  {new Date(opportunity.createdAt).toLocaleString()}
+                  {formatDateTime(opportunity.createdAt)}
                 </div>
               </div>
             </div>
@@ -210,11 +211,11 @@ export function OpportunityDetailView({ opportunity }: OpportunityDetailViewProp
               </div>
               <div className="flex justify-between">
                 <span>Created At</span>
-                <span className="text-slate-700">{new Date(opportunity.createdAt).toLocaleString()}</span>
+                <span className="text-slate-700">{formatDateTime(opportunity.createdAt)}</span>
               </div>
               <div className="flex justify-between">
                 <span>Updated At</span>
-                <span className="text-slate-700">{new Date(opportunity.updatedAt).toLocaleString()}</span>
+                <span className="text-slate-700">{formatDateTime(opportunity.updatedAt)}</span>
               </div>
             </div>
           </Card>

@@ -1,3 +1,4 @@
+import { formatDateTime } from '@/shared/utils/formatters';
 import { useMemo, useState } from "react";
 import { PageHeader } from "@/shared/components/layout/PageHeader";
 import { DataTable } from "@/shared/components/tables/DataTable";
@@ -72,10 +73,7 @@ export function StockMovementLedgerPage() {
       header: "Date / Time",
       sortable: true,
       render: (row) =>
-        new Intl.DateTimeFormat(undefined, {
-          dateStyle: "medium",
-          timeStyle: "short",
-        }).format(new Date(row.movementDate)),
+        formatDateTime(row.movementDate),
     },
     {
       key: "type",

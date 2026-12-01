@@ -1,3 +1,4 @@
+import { formatDateTime } from '@/shared/utils/formatters';
 import { useEffect, useState } from 'react';
 import type { TenantBranchScope } from '@/core/tenant/dataScope';
 import { appToast } from '@/shared/utils/toast';
@@ -25,7 +26,7 @@ export function ReceiptMessagePanel({ scope, permittedBranchIds, actor, source, 
       <div className="mt-3 grid gap-2 sm:grid-cols-2"><label className="text-xs">Channel<select className="mt-1 w-full rounded-lg border px-3 py-2 text-sm" value={channel} onChange={event => setChannel(event.target.value as ReceiptChannel)}><option value="email" disabled={!available.email}>Email{available.email ? '' : ' (disabled)'}</option><option value="sms" disabled={!available.sms}>SMS{available.sms ? '' : ' (disabled)'}</option><option value="whatsapp" disabled={!available.whatsapp}>WhatsApp{available.whatsapp ? '' : ' (disabled)'}</option></select></label><label className="text-xs">Recipient<input className="mt-1 w-full rounded-lg border px-3 py-2 text-sm" type={channel === 'email' ? 'email' : 'tel'} value={recipient} onChange={event => setRecipient(event.target.value)} placeholder={channel === 'email' ? 'customer@example.com' : 'Phone number'} /></label></div>
       <details className="mt-3 text-xs"><summary className="cursor-pointer text-blue-700">Preview message</summary><pre className="mt-2 whitespace-pre-wrap rounded-lg bg-slate-50 p-2 font-sans">{receiptMessageService.preview(scope, source, saleId, formatMoney)}</pre></details>
       <button className="mt-3 rounded-lg bg-blue-700 px-3 py-2 text-sm text-white disabled:opacity-50" disabled={sending || !available[channel] || !recipient.trim()} onClick={() => void send()}>{sending ? 'Preparing…' : 'Record mock send'}</button>
-      {history.length > 0 && <div className="mt-3 border-t pt-2 text-xs"><h4 className="font-semibold">Message history</h4><ul className="mt-1 space-y-1">{history.map(item => <li key={item.id}>{new Date(item.sentAt).toLocaleString()} · {item.channel} · {item.recipient} · mock sent by {item.sentBy}</li>)}</ul></div>}
+      {history.length > 0 && <div className="mt-3 border-t pt-2 text-xs"><h4 className="font-semibold">Message history</h4><ul className="mt-1 space-y-1">{history.map(item => <li key={item.id}>{formatDateTime(item.sentAt)} · {item.channel} · {item.recipient} · mock sent by {item.sentBy}</li>)}</ul></div>}
     </>}
   </section>;
 }

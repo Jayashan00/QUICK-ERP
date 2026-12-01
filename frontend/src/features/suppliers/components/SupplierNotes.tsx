@@ -1,3 +1,4 @@
+import { formatDateTime } from '@/shared/utils/formatters';
 import { useState } from 'react';
 import {
   MessageSquare,
@@ -314,11 +315,7 @@ export function SupplierNotes({ supplier }: SupplierNotesProps) {
                         <span>•</span>
                         <span className="inline-flex items-center gap-1">
                           <Calendar size={12} className="text-slate-400" />
-                          {new Date(note.createdAt).toLocaleDateString()} at{' '}
-                          {new Date(note.createdAt).toLocaleTimeString([], {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
+                          {formatDateTime(note.createdAt)}
                         </span>
                         {isEdited && (
                           <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">

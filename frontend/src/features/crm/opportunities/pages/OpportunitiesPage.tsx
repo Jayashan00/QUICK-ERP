@@ -1,3 +1,4 @@
+import { formatDate } from '@/shared/utils/formatters';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Plus, ExternalLink, List, Columns3 } from 'lucide-react';
@@ -223,7 +224,7 @@ export function OpportunitiesPage() {
       render: (row) => (
         <span className="text-xs text-slate-600">
           {row.expectedCloseDate
-            ? new Date(row.expectedCloseDate).toLocaleDateString()
+            ? formatDate(row.expectedCloseDate)
             : '—'}
         </span>
       ),

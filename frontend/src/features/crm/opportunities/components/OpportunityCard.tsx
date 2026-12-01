@@ -3,6 +3,7 @@ import { Building, Calendar, Banknote, MoreVertical, ArrowRight, User } from 'lu
 import { StatusBadge } from '@/shared/components/common/StatusBadge';
 import { OPPORTUNITY_STAGES, type Opportunity, type OpportunityStage } from '@/features/crm/opportunities/types/opportunity';
 import { useTenantCurrency } from '@/features/settings/finance/currency';
+import { formatDate } from '@/shared/utils/formatters';
 import { resolveCrmValueCurrency } from '@/features/crm/valueCurrency';
 
 interface OpportunityCardProps {
@@ -147,7 +148,7 @@ export function OpportunityCard({
           {opportunity.expectedCloseDate && (
             <div className="flex items-center gap-1 shrink-0">
               <Calendar size={12} />
-              <span>{new Date(opportunity.expectedCloseDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
+              <span>{formatDate(opportunity.expectedCloseDate)}</span>
             </div>
           )}
         </div>
