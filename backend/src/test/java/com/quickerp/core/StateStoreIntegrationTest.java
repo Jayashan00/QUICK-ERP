@@ -47,7 +47,7 @@ class StateStoreIntegrationTest {
             "V1__initial_schema.sql", "V2__security_and_files.sql", "V3__security_hardening.sql",
             "V4__ai_assistant.sql", "V5__sync_tenant_entitlements.sql",
             "V7__support_ticket_tenant_approval.sql", "V8__support_ticket_escalation_workflow.sql",
-            "V9__tenant_subscription.sql");
+            "V9__tenant_subscription.sql", "V16__login_activity.sql");
 
     private final ObjectMapper mapper = new ObjectMapper();
     private final String schema = "qerp_it_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
@@ -296,8 +296,10 @@ class StateStoreIntegrationTest {
     @Test
     void newCompanyCashierCanSendTheFirstReceipt() throws Exception {
         provisioning.provision(login("superadmin@quickerp.test"), "receipt-shop", new ProvisioningService.ProvisionRequest(
-                "Receipt Shop", "Owner", "owner@receiptshop.lk", "Owner-password-1", TENANT));
+                "Receipt Shop", "Owner", "owner@receiptshop.lk", "Owner-password-1", null));
         Principal owner = auth.authenticate(auth.login("owner@receiptshop.lk", "Owner-password-1", "127.0.0.20").token());
+        JsonNode cashierRole = ProvisioningService.replaceTenant(record(store.load(login("admin@quickerp.test")), "core.roles", "role-009"), TENANT, "receipt-shop");
+        assertEquals(List.of(), store.applyBatch(owner, batch("core.roles", "role-009", cashierRole)).rejected());
         ObjectNode cashierUser = mapper.createObjectNode().put("id", "usr-rs-cashier").put("name", "Shop Cashier").put("email", "cashier@receiptshop.lk")
                 .put("tenantId", "receipt-shop").put("roleId", "role-009").put("status", "active");
         cashierUser.putArray("branchIds");
@@ -793,21 +795,47 @@ class StateStoreIntegrationTest {
     }
 
     @Test
-    void provisionedTenantsGetTheirOwnCompanyProfileAndAWorkingOwner() throws Exception {
+    void provisionedTenantsStartWithoutDemoRecordsAndHaveAWorkingOwner() throws Exception {
         Principal superAdmin = login("superadmin@quickerp.test");
         provisioning.provision(superAdmin, "lanka-traders", new ProvisioningService.ProvisionRequest(
-                "Lanka Traders", "Owner Name", "owner@lankatraders.lk", "Owner-password-1", TENANT));
+                "Lanka Traders", "Owner Name", "owner@lankatraders.lk", "Owner-password-1", null));
         Principal owner = auth.authenticate(auth.login("owner@lankatraders.lk", "Owner-password-1", "127.0.0.9").token());
         StateStore.StateView view = store.load(owner);
         assertTrue(view.records().stream().filter(record -> record.collection().equals(StateStore.AUDIT_COLLECTION))
                 .allMatch(record -> "lanka-traders".equals(record.data().path("tenantId").asText())));
-        JsonNode company = view.records().stream().filter(record -> record.collection().equals("settings.company") && record.data().isObject())
-                .findFirst().orElseThrow().data();
-        assertEquals("Lanka Traders", company.path("name").asText());
-        assertEquals("", company.path("taxNumber").asText());
-        assertTrue(view.records().stream().noneMatch(record -> record.collection().equals("accounting.journals")));
+        assertTrue(view.records().stream().allMatch(record ->
+                record.collection().equals("core.roles") || record.collection().equals("core.users")
+                        || record.collection().equals(StateStore.AUDIT_COLLECTION)));
+        assertTrue(view.collections().contains("core.branches"));
+        assertTrue(view.collections().contains("settings.company"));
         assertEquals(List.of(), store.applyBatch(owner, batch("settings.taxes", "tax-own", json("{\"id\":\"tax-own\",\"tenantId\":\"lanka-traders\"}"))).rejected());
         assertTrue(store.load(login("admin@quickerp.test")).records().stream().noneMatch(record -> record.recordId().equals("tax-own")));
+    }
+
+    @Test
+    void loginActivityTracksAndRevokesRealTokens() {
+        AuthService.LoginResult first = auth.login("admin@quickerp.test", PASSWORD, "127.0.0.1", "Chrome/140 Windows");
+        AuthService.LoginResult second = auth.login("admin@quickerp.test", PASSWORD, "127.0.0.2", "Chrome/140 Windows");
+        Principal current = auth.authenticate(second.token());
+        TokenService.Issued preTracking = tokens.issue(current.userId(), current.tenantId(), false,
+                tokens.verify(second.token()).version());
+        Principal recovered = auth.authenticate(preTracking.token());
+        auth.observeCurrentLogin(recovered, preTracking.token(), "127.0.0.5", "Firefox/130 Windows");
+        assertTrue(auth.loginActivity(recovered).stream().anyMatch(row -> row.id().equals(recovered.tokenId())
+                && row.isCurrent() && row.ipAddress().equals("127.0.0.5")));
+        String firstId = tokens.verify(first.token()).tokenId();
+        assertTrue(auth.loginActivity(current).stream().anyMatch(row -> row.id().equals(firstId) && row.status().equals("active")));
+        assertTrue(auth.loginActivity(current).stream().anyMatch(row -> row.isCurrent() && row.id().equals(current.tokenId())));
+        assertThrows(ApiException.class, () -> auth.revokeLoginActivity(current, current.tokenId()));
+        auth.revokeLoginActivity(current, firstId);
+        assertThrows(ApiException.class, () -> auth.authenticate(first.token()));
+        assertTrue(auth.loginActivity(current).stream().anyMatch(row -> row.id().equals(firstId) && row.status().equals("revoked")));
+        AuthService.LoginResult third = auth.login("admin@quickerp.test", PASSWORD, "127.0.0.4", "Firefox/130 Windows");
+        assertTrue(auth.revokeOtherLoginActivity(current) >= 1);
+        assertThrows(ApiException.class, () -> auth.authenticate(third.token()));
+        assertEquals(current.tokenId(), auth.authenticate(second.token()).tokenId());
+        assertThrows(ApiException.class, () -> auth.login("admin@quickerp.test", "wrong-password", "127.0.0.3", "Chrome/140"));
+        assertTrue(auth.loginActivity(current).stream().anyMatch(row -> row.status().equals("failed") && row.ipAddress().equals("127.0.0.3")));
     }
 
     // ---------------------------------------------------------------- helpers

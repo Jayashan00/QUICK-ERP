@@ -12,6 +12,9 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Savepoint;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.Month;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -980,6 +983,10 @@ public final class StateStore {
         if (tenantScope && RecordGuards.JOURNALS.equals(change.collection()) && !principal.superAdmin()) {
             guardJournal(connection, permissions, tenant, change);
         }
+        if (tenantScope && ("settings.financialYear".equals(change.collection()) || "settings.periods".equals(change.collection()))) {
+            guardFinancialCalendar(connection, principal, permissions, tenant, change);
+        }
+        if (tenantScope && !principal.superAdmin()) guardPeriodRestrictedWrite(connection, tenant, change);
         if (tenantScope && RecordGuards.CUSTOMERS.equals(change.collection())) {
             guardCustomer(connection, tenant, change);
         }
@@ -1270,6 +1277,152 @@ public final class StateStore {
             throw ApiException.badRequest("The journal id does not match its content.");
         }
         RecordGuards.checkJournal(permissions, stored, change.isDelete() ? null : change.data());
+        if (!change.isDelete() && "posted".equals(Sql.text(change.data(), "status"))
+                && (stored == null || !"posted".equals(Sql.text(stored, "status")))) {
+            requireOpenPeriod(connection, tenant, Sql.text(change.data(), "date"));
+        }
+    }
+
+    private void guardFinancialCalendar(Connection connection, Principal principal, Permissions permissions,
+                                        String tenant, Change change) throws SQLException {
+        if (!access.enabledModules(connection, tenant).contains("finance")) throw ApiException.forbidden("Finance is not enabled for this company.");
+        String collection = change.collection();
+        String id = change.recordId();
+        if ("settings.financialYear".equals(collection)) {
+            if (ORDER_RECORD.equals(id) && change.isDelete()) return; // Empty-list encoding replaced by the singleton record.
+            boolean existingYear = storedData(connection, tenant, collection, ALL_RECORD) != null;
+            requireFinancialPermission(permissions, existingYear ? "edit" : "create");
+            if (!ALL_RECORD.equals(id) || change.isDelete() || change.data() == null || !change.data().isArray()
+                    || change.data().size() != 1) throw ApiException.badRequest("Save one company financial-year configuration.");
+            JsonNode year = change.data().get(0);
+            if (!tenant.equals(Sql.text(year, "tenantId"))) throw ApiException.forbidden("The financial year belongs to another company.");
+            int sm = year.path("startMonth").asInt(0), sd = year.path("startDay").asInt(0);
+            int em = year.path("endMonth").asInt(0), ed = year.path("endDay").asInt(0);
+            if (sm < 1 || sm > 12 || em < 1 || em > 12 || sd < 1 || sd > Month.of(sm).maxLength()
+                    || ed < 1 || ed > Month.of(em).maxLength()
+                    || sm == em && sd == ed) throw ApiException.validation("financialYear", "Enter distinct valid financial-year start and end dates.");
+            return;
+        }
+        if (ORDER_RECORD.equals(id)) {
+            if (!permissions.matches("settings.financial_year.create")
+                    && !permissions.matches("settings.financial_year.edit")
+                    && !permissions.matches("settings.financial_year.configure"))
+                throw ApiException.forbidden("Financial-year period permission is required.");
+            return;
+        }
+        if (isReserved(id)) throw ApiException.badRequest("Accounting periods must be saved individually.");
+        JsonNode stored = storedData(connection, tenant, collection, id);
+        if (change.isDelete()) {
+            requireFinancialPermission(permissions, "delete");
+            if (stored != null && "open".equals(Sql.text(stored, "status"))) throw ApiException.forbidden("Close an open period before deleting it.");
+            for (JsonNode snapshot : collectionRecords(connection, tenant, "settings.periodCloseSnapshots").values()) {
+                if (id.equals(Sql.text(snapshot, "periodId"))) throw ApiException.forbidden("A period with close history cannot be deleted.");
+            }
+            if (stored != null && periodContainsTransactions(connection, tenant,
+                    Sql.text(stored, "startDate"), Sql.text(stored, "endDate")))
+                throw ApiException.forbidden("A period with transactions cannot be deleted.");
+            return;
+        }
+        requireFinancialPermission(permissions, stored == null ? "create" : "edit");
+        JsonNode period = change.data();
+        if (period == null || !period.isObject() || !id.equals(Sql.text(period, "id"))
+                || !tenant.equals(Sql.text(period, "tenantId"))) throw ApiException.forbidden("The accounting period must belong to this company.");
+        LocalDate start = periodDate(Sql.text(period, "startDate"));
+        LocalDate end = periodDate(Sql.text(period, "endDate"));
+        if (end.isBefore(start)) throw ApiException.validation("endDate", "Period end must follow its start.");
+        if (stored == null) {
+            if (storedData(connection, tenant, "settings.financialYear", ALL_RECORD) == null)
+                throw ApiException.validation("financialYear", "Configure the company financial year before adding periods.");
+            if (!"draft".equals(Sql.text(period, "status"))) throw ApiException.validation("status", "New periods must start as drafts.");
+        } else {
+            if (!Objects.equals(Sql.text(stored, "startDate"), Sql.text(period, "startDate"))
+                    || !Objects.equals(Sql.text(stored, "endDate"), Sql.text(period, "endDate")))
+                throw ApiException.forbidden("Historical period dates cannot be changed.");
+            String before = Sql.text(stored, "status"), after = Sql.text(period, "status");
+            if (!Objects.equals(before, after) && !("draft".equals(before) && "open".equals(after)
+                    || "open".equals(before) && ("closed".equals(after) || "locked".equals(after))
+                    || "closed".equals(before) && ("open".equals(after) || "locked".equals(after))
+                    || "locked".equals(before) && "open".equals(after)))
+                throw ApiException.validation("status", "The accounting period status transition is invalid.");
+        }
+        for (var entry : collectionRecords(connection, tenant, collection).entrySet()) {
+            if (entry.getKey().equals(id) || isReserved(entry.getKey())) continue;
+            JsonNode other = entry.getValue();
+            LocalDate otherStart = periodDate(Sql.text(other, "startDate"));
+            LocalDate otherEnd = periodDate(Sql.text(other, "endDate"));
+            if (!start.isAfter(otherEnd) && !end.isBefore(otherStart))
+                throw ApiException.validation("startDate", "Accounting periods cannot overlap.");
+        }
+    }
+
+    private static void requireFinancialPermission(Permissions permissions, String action) {
+        if (!permissions.matches("settings.financial_year." + action)
+                && !permissions.matches("settings.financial_year.configure"))
+            throw ApiException.forbidden("Financial-year " + action + " permission is required.");
+    }
+
+    private boolean periodContainsTransactions(Connection connection, String tenant, String start, String end) throws SQLException {
+        String[][] sources = { {"accounting.journals", "date"}, {"accounting.settlements", "date"},
+                {"accounting.expenses", "date"}, {"accounting.openingBalances", "date"}, {"accounting.withholding", "date"},
+                {"sales.invoices", "invoiceDate"}, {"purchases.invoices", "invoiceDate"},
+                {"purchases.receipts", "receivedDate"}, {"inventory.movements", "movementDate"},
+                {"pos.sales", "at"}, {"pos.refunds", "at"}, {"hr.payrolls", "period"} };
+        for (String[] source : sources) for (JsonNode record : collectionRecords(connection, tenant, source[0]).values()) {
+            Iterable<JsonNode> rows = record.isArray() ? record : List.of(record);
+            for (JsonNode row : rows) {
+                String value = Sql.text(row, source[1]);
+                if (value == null) continue;
+                String date = value.length() >= 10 ? value.substring(0, 10) : value.length() == 7 ? value + "-01" : value;
+                if (date.compareTo(start) >= 0 && date.compareTo(end) <= 0) return true;
+            }
+        }
+        return false;
+    }
+
+    private static LocalDate periodDate(String value) {
+        try { return LocalDate.parse(value); }
+        catch (RuntimeException error) { throw ApiException.validation("date", "Enter a valid accounting-period date."); }
+    }
+
+    private void requireOpenPeriod(Connection connection, String tenant, String date) throws SQLException {
+        LocalDate day = periodDate(date);
+        for (var entry : collectionRecords(connection, tenant, "settings.periods").entrySet()) {
+            if (isReserved(entry.getKey())) continue;
+            JsonNode period = entry.getValue();
+            if (!day.isBefore(periodDate(Sql.text(period, "startDate")))
+                    && !day.isAfter(periodDate(Sql.text(period, "endDate")))) {
+                if ("open".equals(Sql.text(period, "status"))) return;
+                throw ApiException.forbidden("The accounting period is not open for posting.");
+            }
+        }
+        throw ApiException.forbidden("Configure and open an accounting period before posting.");
+    }
+
+    private void guardPeriodRestrictedWrite(Connection connection, String tenant, Change change) throws SQLException {
+        String field = switch (change.collection()) {
+            case "accounting.settlements", "accounting.expenses", "accounting.openingBalances", "accounting.withholding" -> "date";
+            case "sales.invoices", "purchases.invoices" -> "invoiceDate";
+            case "purchases.receipts" -> "receivedDate";
+            case "inventory.movements" -> "movementDate";
+            case "pos.sales", "pos.refunds" -> "at";
+            case "hr.payrolls" -> "period";
+            default -> null;
+        };
+        if (field == null || ORDER_RECORD.equals(change.recordId()) || change.isDelete()) return;
+        if (isReserved(change.recordId())) throw ApiException.badRequest("Transaction records must be saved individually.");
+        if (storedData(connection, tenant, change.collection(), change.recordId()) != null) return;
+        JsonNode row = change.data();
+        if (row == null || !row.isObject() || !tenant.equals(Sql.text(row, "tenantId")))
+            throw ApiException.forbidden("The transaction must belong to this company.");
+        String raw = Sql.text(row, field);
+        if (raw == null) throw ApiException.validation(field, "A transaction date is required.");
+        String date;
+        try {
+            date = "period".equals(field) && raw.matches("\\d{4}-\\d{2}")
+                    ? YearMonth.parse(raw).atEndOfMonth().toString()
+                    : raw.length() >= 10 ? raw.substring(0, 10) : raw;
+        } catch (RuntimeException error) { throw ApiException.validation(field, "Enter a valid transaction period."); }
+        requireOpenPeriod(connection, tenant, date);
     }
 
     private void guardSalesOrder(Connection connection, Principal principal, Permissions permissions, String tenant, Change change) throws SQLException {
@@ -1508,8 +1661,7 @@ public final class StateStore {
             requireManageable(connection, principal, permissions, tenant, recordId);
             Map<String, JsonNode> roles = access.roles(connection, tenant);
             boolean hadAdministrator = hasAdministrator(connection, tenant, roles);
-            Sql.update(connection, "UPDATE app_users SET status = 'inactive', token_version = token_version + 1, updated_at = now() "
-                    + "WHERE id = ? AND tenant_id = ?", recordId, tenant);
+            deleteLoginAccount(connection, tenant, recordId);
             if (hadAdministrator && !hasAdministrator(connection, tenant, roles)) throw ApiException.conflict(NO_ADMINISTRATOR);
             return;
         }
@@ -1561,10 +1713,17 @@ public final class StateStore {
             }
             for (String id : missing) {
                 requireManageable(connection, principal, permissions, tenant, id);
-                Sql.update(connection, "UPDATE app_users SET status = 'inactive', token_version = token_version + 1, updated_at = now() WHERE id = ?", id);
+                deleteLoginAccount(connection, tenant, id);
             }
         }
         if (hadAdministrator && !hasAdministrator(connection, tenant, roles)) throw ApiException.conflict(NO_ADMINISTRATOR);
+    }
+
+    /** Removes the login and its owned sessions; FK cascades remove setup tokens and AI conversations. */
+    private void deleteLoginAccount(Connection connection, String tenant, String userId) throws SQLException {
+        Sql.update(connection, "DELETE FROM revoked_tokens WHERE user_id IN "
+                + "(SELECT id FROM app_users WHERE id = ? AND tenant_id = ? AND NOT super_admin)", userId, tenant);
+        Sql.update(connection, "DELETE FROM app_users WHERE id = ? AND tenant_id = ? AND NOT super_admin", userId, tenant);
     }
 
     /** Users without user-management permission may only change allowed fields of their own record. */

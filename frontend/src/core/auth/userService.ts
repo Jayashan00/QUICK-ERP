@@ -5,6 +5,10 @@ import { tenantEntitlementService } from '@/core/tenant/tenantEntitlements';
 import { roleService } from '@/core/permissions/roleService';
 import { branchService } from '@/core/branch/branchService';
 import { toUniqueUrlSlug } from '@/shared/utils/slug';
+import { apiClient } from '@/core/api';
+import { isBackendEnabled } from '@/core/persistence/backendSession';
+import { persistenceBridge } from '@/core/persistence/persistenceBridge';
+import { registerMockTenantUser, unregisterMockTenantUser } from '@/core/auth/mocks/auth';
 
 const departmentMap: Record<string, { id: string; name: string }> = {
   Administration: { id: 'dept-003', name: 'Administration & Operations' },
@@ -74,6 +78,14 @@ export interface PaginatedUsersResult {
 }
 
 export type CreateUserInput = Omit<User, 'id' | 'createdAt' | 'updatedAt' | 'tenantId' | 'firstName' | 'lastName' | 'slug' | 'allowedBranchIds'>;
+export interface CreatedUserAccess { user: User; temporaryPassword: string; emailedTo?: string; emailError?: string }
+
+function temporaryPassword(): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join('');
+}
 
 const cloneUser = (user: User): User => ({ ...user, branchIds: [...user.branchIds], allowedBranchIds: [...user.allowedBranchIds] });
 
@@ -152,6 +164,13 @@ export const userService = {
   },
 
   async createUser(tenantId: string, data: CreateUserInput): Promise<User> {
+    const user = await this.prepareNewUser(tenantId, data);
+    usersStore = [user, ...usersStore];
+    synchronizeUserUsage(usersStore);
+    return cloneUser(user);
+  },
+
+  async prepareNewUser(tenantId: string, data: CreateUserInput): Promise<User> {
     await new Promise((resolve) => setTimeout(resolve, 250));
     const role = await validateAccessAssignment(tenantId, data.roleId, data.branchIds, data.defaultBranchId);
     const entitlements = tenantEntitlementService.get(tenantId);
@@ -167,9 +186,25 @@ export const userService = {
     const name = splitName(data.name);
     const slug = toUniqueUrlSlug(data.name, usersStore.filter((candidate) => candidate.tenantId === tenantId).map((candidate) => candidate.slug));
     const user: User = { ...data, ...name, slug, roleName: role.name, id: `usr-${crypto.randomUUID().slice(0, 8)}`, tenantId, branchIds: [...data.branchIds], allowedBranchIds: [...data.branchIds], createdAt: now, updatedAt: now };
+    return user;
+  },
+
+  async createUserWithAccess(tenantId: string, data: CreateUserInput): Promise<CreatedUserAccess> {
+    const user = await this.prepareNewUser(tenantId, data);
+    if (isBackendEnabled()) {
+      const { data: issued } = await apiClient.post<{ user: User; temporaryPassword: string; emailedTo?: string; emailError?: string; version: number }>(
+        '/users/onboard', user,
+      );
+      usersStore = [issued.user, ...usersStore.filter((item) => item.id !== issued.user.id)];
+      synchronizeUserUsage(usersStore);
+      persistenceBridge.acceptServerCreatedRecord('core.users', issued.user.id, issued.user, issued.version);
+      return { user: cloneUser(issued.user), temporaryPassword: issued.temporaryPassword, emailedTo: issued.emailedTo, emailError: issued.emailError };
+    }
+    const password = temporaryPassword();
     usersStore = [user, ...usersStore];
+    registerMockTenantUser(user, password);
     synchronizeUserUsage(usersStore);
-    return cloneUser(user);
+    return { user: cloneUser(user), temporaryPassword: password, emailError: 'Email delivery is unavailable in mock mode.' };
   },
 
   async updateUser(tenantId: string, id: string, data: Partial<User>): Promise<User> {
@@ -201,8 +236,23 @@ export const userService = {
     await new Promise((resolve) => setTimeout(resolve, 220));
     const user = usersStore.find((item) => item.tenantId === tenantId && item.id === id && !item.isSuperAdmin);
     if (!user) throw new Error('User not found.');
+    if (isBackendEnabled()) {
+      const { data } = await apiClient.delete<{ version: number }>(`/users/${encodeURIComponent(id)}`);
+      persistenceBridge.acceptServerDeletedRecord('core.users', id, data.version);
+    } else {
+      unregisterMockTenantUser(id);
+    }
     usersStore = usersStore.filter((item) => !(item.tenantId === tenantId && item.id === id));
     synchronizeUserUsage(usersStore);
+  },
+
+  async resendUserInvitation(tenantId: string, id: string): Promise<string> {
+    const user = usersStore.find((item) => item.tenantId === tenantId && item.id === id && !item.isSuperAdmin);
+    if (!user) throw new Error('Team member not found.');
+    if (user.status !== 'active') throw new Error('Activate this team member before sending a sign-in email.');
+    if (!isBackendEnabled()) throw new Error('Email delivery is unavailable in mock mode.');
+    const { data } = await apiClient.post<{ emailedTo: string }>(`/users/${encodeURIComponent(id)}/invitation`);
+    return data.emailedTo;
   },
 
   getAssignedRoleCount(tenantId: string, roleId: string): number {
