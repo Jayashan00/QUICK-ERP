@@ -1,3 +1,4 @@
+import { formatDateTime } from '@/shared/utils/formatters';
 import { useMemo, useState } from "react";
 import { AlertTriangle, RefreshCw, Trash2, Wifi, WifiOff } from "lucide-react";
 import { useBranch } from "@/core/branch/branch-context";
@@ -54,9 +55,9 @@ export function SyncQueuePage() {
     { key: "module", header: "Module", render: (item) => <span className="capitalize">{item.module}</span> },
     { key: "branchId", header: "Branch", render: (item) => branchName(item.branchId) },
     { key: "userName", header: "User" },
-    { key: "createdAt", header: "Created", render: (item) => new Date(item.createdAt).toLocaleString() },
+    { key: "createdAt", header: "Created", render: (item) => formatDateTime(item.createdAt) },
     { key: "status", header: "Sync Status", render: (item) => <SyncStatusBadge status={item.status} /> },
-    { key: "errorMessage", header: "Result", render: (item) => <span className={item.errorMessage ? "max-w-64 whitespace-normal text-red-700" : "text-slate-500"}>{item.errorMessage ?? (item.syncedAt ? `Synced ${new Date(item.syncedAt).toLocaleString()}` : "Waiting")}</span> },
+    { key: "errorMessage", header: "Result", render: (item) => <span className={item.errorMessage ? "max-w-64 whitespace-normal text-red-700" : "text-slate-500"}>{item.errorMessage ?? (item.syncedAt ? `Synced ${formatDateTime(item.syncedAt)}` : "Waiting")}</span> },
     { key: "actions", header: "Actions", render: (item) => <div className="flex flex-wrap gap-2">{canManage && ["failed", "pending_sync"].includes(item.status) && <Button size="sm" variant="secondary" disabled={!sync.isOnline} onClick={() => void retry(item.id)}>Retry</Button>}{canManage && item.status === "conflict" && <Button size="sm" variant="secondary" onClick={() => setConflict(item)}>Resolve</Button>}{!canManage && <span className="text-xs text-slate-500">View only</span>}</div> },
   ];
   const hasFilters = Boolean(search || status !== "all" || module !== "all" || branchId !== "all");

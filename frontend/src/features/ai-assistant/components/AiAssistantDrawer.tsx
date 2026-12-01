@@ -1,3 +1,4 @@
+import { formatDateTime } from '@/shared/utils/formatters';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { ArrowUpRight, History, Maximize2, Minimize2, Plus, RotateCcw, Send, Sparkles, Trash2, X } from 'lucide-react';
@@ -394,7 +395,7 @@ export function AiAssistantDrawer() {
                         {item.title}
                       </span>
                       <span className="mt-0.5 block text-[11px] text-slate-500">
-                        {new Date(item.updatedAt).toLocaleString()}
+                        {formatDateTime(item.updatedAt)}
                       </span>
                     </button>
                     <button

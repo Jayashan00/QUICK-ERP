@@ -1,3 +1,4 @@
+import { formatDateTime } from '@/shared/utils/formatters';
 import { useMemo, useState } from "react";
 import { Gauge } from "lucide-react";
 import { useCategoryOptions } from "@/features/products/hooks/useProductMasterData";
@@ -63,7 +64,7 @@ export function StockVelocityPage() {
     { key: "inboundPerDay", header: "In / Day", align: "right", sortable: true, render: (row) => row.inboundPerDay.toFixed(2) },
     { key: "outboundPerDay", header: "Out / Day", align: "right", sortable: true, render: (row) => row.outboundPerDay.toFixed(2) },
     { key: "movementCount", header: "Movements", align: "right", sortable: true },
-    { key: "lastMovementAt", header: "Last Movement", sortable: true, render: (row) => row.lastMovementAt ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(row.lastMovementAt)) : "—" },
+    { key: "lastMovementAt", header: "Last Movement", sortable: true, render: (row) => row.lastMovementAt ? formatDateTime(row.lastMovementAt) : "—" },
     { key: "velocityClass", header: "Velocity", sortable: true, render: (row) => <StatusBadge status={row.velocityClass} label={velocityLabels[row.velocityClass]} tone={velocityTones[row.velocityClass]} /> },
   ];
   const reset = () => {

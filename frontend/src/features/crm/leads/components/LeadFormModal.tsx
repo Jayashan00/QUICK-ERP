@@ -20,7 +20,7 @@ import { useUserOptions } from '@/features/settings/users/hooks/useUserOptions';
 import { useTenantCurrency } from '@/features/settings/finance/currency';
 import { resolveCrmValueCurrency } from '@/features/crm/valueCurrency';
 
-import { leadSchema, type LeadFormValues } from '../schemas/leadSchema';
+import { leadSchema, type LeadFormInput, type LeadFormValues } from '../schemas/leadSchema';
 
 interface LeadFormModalProps {
   isOpen: boolean;
@@ -114,7 +114,7 @@ export function LeadFormModal({ isOpen, onClose, onSubmit, lead }: LeadFormModal
     setValue,
     watch,
     formState: { errors, isSubmitting },
-  } = useAppForm<LeadFormValues>({
+  } = useAppForm<LeadFormInput, unknown, LeadFormValues>({
     resolver: zodResolver(leadSchema),
     defaultValues: getDefaultValues(lead),
   });
@@ -211,7 +211,7 @@ export function LeadFormModal({ isOpen, onClose, onSubmit, lead }: LeadFormModal
             </FormField>
             <FormField label="Estimated Value" htmlFor="lead-estimated-value" error={errors.estimatedValue?.message}>
               <Controller name="estimatedValue" control={control} render={({ field: { value, onChange, ...field } }) => (
-                <CurrencyInput {...field} id="lead-estimated-value" min={0} step={1} currency={selectedCurrency || currencyCode || ''} value={value ?? ''} error={Boolean(errors.estimatedValue)} aria-describedby={errors.estimatedValue ? 'lead-estimated-value-error' : undefined} placeholder="0" onChange={(nextValue) => onChange(nextValue === '' ? undefined : Math.round(nextValue))} />
+                <CurrencyInput {...field} id="lead-estimated-value" min={0} step={1} currency={selectedCurrency || currencyCode || ''} value={value ?? ''} error={Boolean(errors.estimatedValue)} aria-describedby={errors.estimatedValue ? 'lead-estimated-value-error' : undefined} placeholder="0" onChange={(nextValue) => onChange(nextValue === '' ? '' : Math.round(nextValue))} />
               )} />
             </FormField>
             {selectedStatus === 'lost' && (

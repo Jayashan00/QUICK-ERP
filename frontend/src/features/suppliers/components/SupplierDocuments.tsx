@@ -1,3 +1,4 @@
+import { formatDate } from '@/shared/utils/formatters';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -255,7 +256,7 @@ export function SupplierDocuments({ supplier }: SupplierDocumentsProps) {
                         >
                           {expired ? <AlertTriangle size={11} /> : <Calendar size={11} />}
                           {expired ? 'Expired: ' : 'Expires: '}
-                          {new Date(doc.expiryDate).toLocaleDateString()}
+                          {formatDate(doc.expiryDate)}
                         </span>
                       )}
                     </div>
@@ -266,7 +267,7 @@ export function SupplierDocuments({ supplier }: SupplierDocumentsProps) {
                       <span>•</span>
                       <span>
                         Uploaded by <strong className="font-medium text-slate-700">{doc.uploadedBy || 'User'}</strong> on{' '}
-                        {new Date(doc.uploadedAt).toLocaleDateString()}
+                        {formatDate(doc.uploadedAt)}
                       </span>
                     </div>
                   </div>
@@ -489,14 +490,14 @@ export function SupplierDocuments({ supplier }: SupplierDocumentsProps) {
                   <div>
                     <span className="font-medium text-slate-500">Uploaded: </span>
                     <span>
-                      {new Date(previewingDoc.uploadedAt).toLocaleDateString()} by{' '}
+                      {formatDate(previewingDoc.uploadedAt)} by{' '}
                       {previewingDoc.uploadedBy || 'User'}
                     </span>
                   </div>
                   {previewingDoc.expiryDate && (
                     <div>
                       <span className="font-medium text-slate-500">Expiry Date: </span>
-                      <span>{new Date(previewingDoc.expiryDate).toLocaleDateString()}</span>
+                      <span>{formatDate(previewingDoc.expiryDate)}</span>
                     </div>
                   )}
                 </div>

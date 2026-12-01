@@ -22,6 +22,10 @@ public final class PasswordResetService {
         this.settings = settings;
     }
 
+    public boolean emailConfigured() {
+        return mailer.configured();
+    }
+
     /** Always succeeds, so the response does not reveal which emails have accounts. */
     public void request(String email, String remoteAddress) {
         if (email == null || email.isBlank()) return;
@@ -76,6 +80,36 @@ public final class PasswordResetService {
                         + "1. Open this one-time link within " + WELCOME_HOURS + " hours to choose your password:\n" + link + "\n\n"
                         + "2. Then sign in at " + signIn + " with this email address (" + target[0] + ").\n\n"
                         + "If you were not expecting this, contact the Vyro ERP team.", Mailer.Sender.PLATFORM);
+        return true;
+    }
+
+    /** Sends a new tenant team member a 72-hour password setup link, if email is available. */
+    public boolean inviteTeamMember(String userId) {
+        if (userId == null || userId.isBlank() || !mailer.configured()) return false;
+        String[] target = db.tx(connection -> {
+            String[] account = null;
+            try (var statement = Sql.prepare(connection,
+                    "SELECT u.email, t.name FROM app_users u JOIN tenants t ON t.id = u.tenant_id "
+                            + "WHERE u.id = ? AND NOT u.super_admin AND u.status = 'active' AND t.status = 'active'", userId);
+                 var rows = statement.executeQuery()) {
+                if (rows.next()) account = new String[] { rows.getString(1), rows.getString(2) };
+            }
+            if (account == null) return null;
+            String token = Hashing.randomToken(32);
+            Sql.update(connection, "UPDATE password_reset_tokens SET used_at = now() WHERE user_id = ? AND used_at IS NULL", userId);
+            Sql.update(connection, "INSERT INTO password_reset_tokens (token_hash, user_id, expires_at) VALUES (?, ?, ?)",
+                    Hashing.sha256(token), userId, OffsetDateTime.now(ZoneOffset.UTC).plusHours(WELCOME_HOURS));
+            return new String[] {account[0], account[1], token};
+        });
+        if (target == null) return false;
+        String resetUrl = settings.passwordResetUrl();
+        String link = resetUrl + (resetUrl.contains("?") ? "&" : "?") + "token=" + target[2];
+        String signIn = resetUrl.replaceFirst("/reset-password.*$", "/login");
+        mailer.send(target[0], "Welcome to Vyro ERP: set up your password",
+                "You were added to \"" + target[1] + "\" in Vyro ERP.\n\n"
+                        + "1. Open this one-time link within " + WELCOME_HOURS + " hours to choose your password:\n" + link + "\n\n"
+                        + "2. Then sign in at " + signIn + " with this email address (" + target[0] + ").\n\n"
+                        + "If you were not expecting this, contact your company administrator.", Mailer.Sender.PLATFORM);
         return true;
     }
 

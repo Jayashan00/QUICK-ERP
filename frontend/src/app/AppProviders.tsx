@@ -6,6 +6,7 @@ import { TenantProvider } from '@/core/tenant/TenantProvider';
 import { BranchProvider } from '@/core/branch/BranchProvider';
 import { PermissionProvider } from '@/core/permissions/PermissionProvider';
 import { SyncProvider } from '@/features/sync';
+import { DisplayPreferencesProvider } from '@/shared/utils/DisplayPreferencesProvider';
 
 export function AppProviders({ children }: { children: ReactNode }) {
   return (
@@ -19,7 +20,7 @@ function AccountProviders({ children }: { children: ReactNode }) {
     <TenantProvider key={user?.id ?? 'signed-out'}>
       <PermissionProvider>
         <BranchProvider>
-          <SyncProvider>{children}</SyncProvider>
+          <DisplayPreferencesProvider><SyncProvider>{children}</SyncProvider></DisplayPreferencesProvider>
         </BranchProvider>
       </PermissionProvider>
     </TenantProvider>

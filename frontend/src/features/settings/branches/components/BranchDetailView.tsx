@@ -1,3 +1,4 @@
+import { formatDate } from '@/shared/utils/formatters';
 import { Building2, MapPin, User } from 'lucide-react';
 import { Card } from '@/shared/components/common/Card';
 import { StatusBadge } from '@/shared/components/common/StatusBadge';
@@ -114,8 +115,8 @@ export function BranchDetailView({ branch }: BranchDetailViewProps) {
       {/* Audit Timestamps */}
       <Card className="p-4 bg-slate-50 text-xs text-slate-500">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span>Created: {new Date(branch.createdAt).toLocaleDateString()}</span>
-          <span>Last Updated: {new Date(branch.updatedAt).toLocaleDateString()}</span>
+          <span>Created: {formatDate(branch.createdAt)}</span>
+          <span>Last Updated: {formatDate(branch.updatedAt)}</span>
         </div>
       </Card>
     </div>

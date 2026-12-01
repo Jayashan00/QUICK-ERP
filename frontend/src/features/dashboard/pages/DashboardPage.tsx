@@ -1,3 +1,4 @@
+import { formatDateTime } from '@/shared/utils/formatters';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { TenantLink as Link } from '@/core/routing';
@@ -87,7 +88,7 @@ export function DashboardPage() {
         {data.pos && <SummaryCard title="POS & Store" subtitle="Selected period and current shifts" action={link('/pos/terminal', 'Open POS', 'pos.view')}><dl className="space-y-3">{data.pos.map(row => <div className="flex justify-between gap-3 text-sm" key={row.label}><dt className="text-slate-500">{row.label}</dt><dd className="font-semibold text-slate-900">{['Average sale', 'cash tender', 'card tender'].includes(row.label) ? formatMoney(row.value) : row.value.toLocaleString()}</dd></div>)}</dl></SummaryCard>}
       </div>
       {data.activity && <SummaryCard title="Recent Activity" subtitle="Shared audit events for this branch and period" action={link('/audit', 'View Audit Logs', 'audit.view')}>
-        {data.activity.length ? <ol className="divide-y divide-slate-100">{data.activity.map(row => <li key={row.id} className="flex flex-col justify-between gap-2 py-3 sm:flex-row"><div><p className="text-sm font-semibold text-slate-900">{row.action}</p><p className="mt-1 text-xs capitalize text-slate-500">{row.user} · {row.module}</p></div><time dateTime={row.time} className="shrink-0 text-xs text-slate-500">{new Date(row.time).toLocaleString()}</time></li>)}</ol> : <EmptyState title="No recent activity" message="No visible audit events for this branch and period." />}
+        {data.activity.length ? <ol className="divide-y divide-slate-100">{data.activity.map(row => <li key={row.id} className="flex flex-col justify-between gap-2 py-3 sm:flex-row"><div><p className="text-sm font-semibold text-slate-900">{row.action}</p><p className="mt-1 text-xs capitalize text-slate-500">{row.user} · {row.module}</p></div><time dateTime={row.time} className="shrink-0 text-xs text-slate-500">{formatDateTime(row.time)}</time></li>)}</ol> : <EmptyState title="No recent activity" message="No visible audit events for this branch and period." />}
       </SummaryCard>}
     </div>}
   </PageContainer>;

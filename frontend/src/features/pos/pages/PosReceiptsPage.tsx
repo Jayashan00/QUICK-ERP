@@ -1,3 +1,4 @@
+import { formatDateTime } from '@/shared/utils/formatters';
 import { useState } from "react";
 import { useAuth } from "@/core/auth/auth-context";
 import { useTenant } from "@/core/tenant/tenant-context";
@@ -67,7 +68,7 @@ export function PosReceiptsPage() {
               <h2 className="text-lg font-semibold">Receipt</h2>
               <SyncStatusBadge status={sync.getRecordStatus("pos", sale.id)} />
             </div>
-            <p className="text-xs">{posService.getReceiptNumber(sale)} · {new Date(sale.at).toLocaleString()}</p>
+            <p className="text-xs">{posService.getReceiptNumber(sale)} · {formatDateTime(sale.at)}</p>
             <p className="text-xs">Customer: {sale.customerName || (sale.customerId ? (customerService.getCachedCustomerById(scope, sale.customerId)?.name || sale.customerId) : "Walk-in")}</p>
             <div className="my-3 border-y py-2 text-sm">
               {sale.lines.map((line) => <div key={line.productId} className="flex justify-between"><span>{line.name} × {line.quantity}</span><span>{formatMoney(line.unitPrice * line.quantity)}</span></div>)}

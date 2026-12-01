@@ -133,6 +133,8 @@ export function isPermissionEnabled(permission: string, enabledModules: readonly
 }
 
 export function isRoleAssignable(permissions: readonly string[], enabledModules: readonly TenantModule[]): boolean {
+  // A new custom role may be assigned before access is configured; it grants no permissions.
+  if (permissions.length === 0) return true;
   if (permissions.includes('*')) return true;
   const modulePermissions = permissions.filter((permission) => moduleForPermission(permission) !== null);
   if (modulePermissions.length > 0) {

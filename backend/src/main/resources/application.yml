@@ -143,10 +143,10 @@ app:
       - storefront.orders
       - storefront.reviews
   provision:
-    # Configuration copied from the template tenant when a new tenant is created.
+    # Legacy starter collections seeded only in the internal demo template.
+    # Provisioning creates new companies without copying these records.
     copy-collections:
       - core.roles
-      - core.branches
       - settings.company
       - settings.general
       - settings.localization
@@ -198,7 +198,7 @@ app:
     # (POS reads printer and receipt settings, for example). Anyone who can read them may add that first
     # record; changing or removing existing records still needs the write permissions below.
     # Found by calling every read method of the frontend services for a new tenant and branch.
-    default-creatable-collections: [settings.general, settings.localization, settings.financialYear, settings.company,
+    default-creatable-collections: [settings.general, settings.localization, settings.company,
                                     "settings.integrations.*", "settings.devices.*"]
     rules:
       # --- Security and organisation ---
@@ -234,6 +234,12 @@ app:
       # --- Settings: administrators only, except screens every user has ---
       - collection: "settings.*"
         write: ["settings.*.create", "settings.*.edit", "settings.*.delete", "settings.*.configure", "settings.*.test"]
+      - collection: settings.financialYear
+        read: ["settings.financial_year.view", "settings.financial_year.create", "settings.financial_year.edit", "settings.financial_year.delete", "settings.financial_year.configure", "finance.*"]
+        write: ["settings.financial_year.create", "settings.financial_year.edit", "settings.financial_year.configure"]
+      - collection: settings.periods
+        read: ["settings.financial_year.view", "settings.financial_year.create", "settings.financial_year.edit", "settings.financial_year.delete", "settings.financial_year.configure", "finance.*"]
+        write: ["settings.financial_year.create", "settings.financial_year.edit", "settings.financial_year.delete", "settings.financial_year.configure"]
       - collection: settings.notificationPreferences
         read: [notifications.view]
         write: [notificationPreferences.manage, "settings.notification_preferences.edit", "settings.notification_preferences.configure"]

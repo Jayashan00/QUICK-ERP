@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.quickerp.web.AdminController;
+import com.quickerp.web.AuthInterceptor;
 import java.io.FileInputStream;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -24,11 +26,12 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.postgresql.ds.PGSimpleDataSource;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.yaml.snakeyaml.Yaml;
 
 /**
  * A new installation starts with ONE Super Admin and a login-less company template, nothing else.
- * Companies are created later by the Super Admin and receive the template's roles, branches and settings.
+ * Companies are created later by the Super Admin and receive the template's roles and settings.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ProductionSeedIntegrationTest {
@@ -118,22 +121,22 @@ class ProductionSeedIntegrationTest {
     }
 
     @Test
-    void theSuperAdminCreatesAWorkingCompanyWithAllRoles() throws Exception {
+    void theSuperAdminCreatesAnEmptyCompanyWithAWorkingAdministrator() throws Exception {
         Principal superAdmin = auth.authenticate(auth.login("superadmin@vyroerp.com", PASSWORD, "10.0.0.3").token());
         ProvisioningService.ProvisionResult result = provisioning.provision(superAdmin, "tenant-ab12cd34",
                 new ProvisioningService.ProvisionRequest("Lanka Traders", "Nimal Perera", "owner@lanka.lk", "Owner#Pass2026", null));
-        assertTrue(result.copiedCollections().contains("core.roles"));
+        assertTrue(result.copiedCollections().isEmpty());
 
-        // The company admin signs in and works with the template's roles.
+        // The company admin signs in with the system administrator role.
         Principal owner = auth.authenticate(auth.login("owner@lanka.lk", "Owner#Pass2026", "10.0.0.4").token());
         assertEquals("tenant-ab12cd34", owner.tenantId());
         assertFalse(owner.superAdmin());
         StateStore.StateView view = store.load(owner);
         long roles = view.records().stream().filter(r -> r.collection().equals("core.roles")).count();
-        assertTrue(roles > 0, "company roles");
+        assertEquals(1, roles, "only the administrator role is created");
         db.tx(c -> {
-            assertEquals(Sql.queryLong(c, "SELECT COUNT(*) FROM erp_records WHERE tenant_id = 'tenant-template' AND collection = 'core.roles'"),
-                    Sql.queryLong(c, "SELECT COUNT(*) FROM erp_records WHERE tenant_id = 'tenant-ab12cd34' AND collection = 'core.roles'"));
+            assertEquals(1L, Sql.queryLong(c, "SELECT COUNT(*) FROM erp_records WHERE tenant_id = 'tenant-ab12cd34' AND collection = 'core.roles'"));
+            assertEquals(0L, Sql.queryLong(c, "SELECT COUNT(*) FROM erp_records WHERE tenant_id = 'tenant-ab12cd34' AND collection NOT IN ('core.roles', 'core.users', 'core.auditEvents') AND NOT deleted"));
             assertEquals("active", Sql.queryString(c, "SELECT status FROM tenants WHERE id = 'tenant-ab12cd34'"));
             JsonNode profile = Sql.readJson(mapper, Sql.queryString(c, "SELECT profile FROM tenants WHERE id = 'tenant-ab12cd34'"));
             assertEquals("active", profile.path("status").asText());
@@ -141,6 +144,11 @@ class ProductionSeedIntegrationTest {
             assertEquals(SubscriptionStatus.ACTIVE, SubscriptionService.resolve(profile));
             // Only the owner's login exists in the new company; the template data carries no other company's id.
             assertEquals(1L, Sql.queryLong(c, "SELECT COUNT(*) FROM app_users WHERE tenant_id = 'tenant-ab12cd34'"));
+            assertEquals(0L, Sql.queryLong(c, "SELECT COUNT(*) FROM erp_records WHERE tenant_id = 'tenant-ab12cd34' AND collection = 'core.branches' AND NOT deleted"));
+            assertEquals(1L, Sql.queryLong(c, "SELECT COUNT(*) FROM erp_collections WHERE tenant_id = 'tenant-ab12cd34' AND collection = 'core.branches'"));
+            JsonNode ownerProfile = Sql.readJson(mapper, Sql.queryString(c, "SELECT profile FROM app_users WHERE tenant_id = 'tenant-ab12cd34'"));
+            assertEquals(0, ownerProfile.path("branchIds").size());
+            assertEquals("", ownerProfile.path("defaultBranchId").asText());
             assertEquals(0L, Sql.queryLong(c, "SELECT COUNT(*) FROM erp_records WHERE tenant_id = 'tenant-ab12cd34' AND data::text LIKE '%tenant-template%'"));
             return null;
         });
@@ -180,5 +188,89 @@ class ProductionSeedIntegrationTest {
         long hours = db.tx(c -> Sql.queryLong(c, "SELECT EXTRACT(EPOCH FROM (expires_at - now())) / 3600 FROM password_reset_tokens "
                 + "WHERE user_id = ? AND used_at IS NULL", ownerId));
         assertTrue(hours >= 71 && hours <= 72, "link valid for 72 hours, was " + hours);
+    }
+
+    @Test
+    void aNewTeamMemberReceivesASetupEmailAndCanUseTheTemporaryPassword() throws Exception {
+        Principal superAdmin = auth.authenticate(auth.login("superadmin@vyroerp.com", PASSWORD, "10.0.0.15").token());
+        provisioning.provision(superAdmin, "tenant-team-access", new ProvisioningService.ProvisionRequest(
+                "Team Access Company", "Company Owner", "team.owner@example.com", "Owner#Pass2026", null));
+        Principal owner = auth.authenticate(auth.login("team.owner@example.com", "Owner#Pass2026", "10.0.0.16").token());
+        var member = mapper.createObjectNode();
+        member.put("id", "usr-team-member");
+        member.put("tenantId", "tenant-team-access");
+        member.put("name", "Team Member");
+        member.put("email", "team.member@example.com");
+        member.put("roleId", "role-001");
+        member.put("status", "active");
+        member.putArray("branchIds");
+        member.put("defaultBranchId", "");
+        List<String[]> sent = new java.util.ArrayList<>();
+        boolean[] mailConfigured = {true};
+        Mailer mailer = new Mailer() {
+            @Override public boolean configured() { return mailConfigured[0]; }
+            @Override public void send(String to, String subject, String body) { sent.add(new String[] {to, subject, body}); }
+            @Override public void sendWithAttachment(String to, String subject, String body, String name, String type, byte[] data) { }
+        };
+        CoreSettings mailSettings = new CoreSettings("integration-test-secret-that-is-long-enough", 24, "", 10, 15,
+                5_242_880, 1000, true, Set.of(), Set.of(), Set.of(), 1000, List.of(), "https://vyroerp.com/reset-password", 20_971_520);
+        var request = new MockHttpServletRequest("POST", "/users/onboard");
+        request.setAttribute(AuthInterceptor.PRINCIPAL_ATTRIBUTE, owner);
+        var controller = new AdminController(auth, provisioning, new MfaService(db, mapper, new AccessRules(mapper)),
+                store, new PasswordResetService(db, hasher, mailer, mailSettings), db, new AccessRules(mapper));
+        AdminController.TeamMemberAccess issued = controller.onboardTeamMember(member, request);
+        assertEquals("team.member@example.com", issued.emailedTo());
+        assertTrue(issued.version() > 0);
+        String temporaryPassword = issued.temporaryPassword();
+        assertTrue(temporaryPassword.length() >= 12);
+        assertThrows(ApiException.class, () -> controller.onboardTeamMember(member, request));
+        assertEquals(1, sent.size());
+        assertEquals("team.member@example.com", sent.get(0)[0]);
+        assertTrue(sent.get(0)[2].contains("Team Access Company"));
+        assertTrue(sent.get(0)[2].contains("https://vyroerp.com/reset-password?token="));
+        assertTrue(sent.get(0)[2].contains("https://vyroerp.com/login"));
+        assertFalse(sent.get(0)[2].contains(temporaryPassword));
+        assertEquals("team.member@example.com", controller.resendTeamMemberInvitation("usr-team-member", request).emailedTo());
+        assertEquals(2, sent.size());
+        assertEquals(1L, (long) db.snapshot(c -> Sql.queryLong(c,
+                "SELECT COUNT(*) FROM password_reset_tokens WHERE user_id = 'usr-team-member' AND used_at IS NULL")));
+        assertThrows(ApiException.class, () -> controller.resendTeamMemberInvitation("usr-superadmin", request));
+        assertEquals("tenant-team-access", auth.authenticate(auth.login("team.member@example.com", temporaryPassword, "10.0.0.17").token()).tenantId());
+        String storedHash = db.snapshot(c -> Sql.queryString(c, "SELECT password_hash FROM app_users WHERE id = 'usr-team-member'"));
+        assertFalse(storedHash.contains(temporaryPassword));
+
+        db.tx(c -> {
+            Sql.update(c, "INSERT INTO revoked_tokens (token_id, user_id, expires_at) VALUES (?, ?, now() + interval '1 day')",
+                    "deleted-member-session", "usr-team-member");
+            Sql.update(c, "INSERT INTO ai_conversations (id, tenant_id, user_id) VALUES (?, ?, ?)",
+                    "deleted-member-chat", "tenant-team-access", "usr-team-member");
+            return null;
+        });
+        AdminController.TeamMemberDeletion removed = controller.deleteTeamMember("usr-team-member", request);
+        assertTrue(removed.version() > issued.version());
+        assertEquals(0L, (long) db.snapshot(c -> Sql.queryLong(c, "SELECT COUNT(*) FROM app_users WHERE id = 'usr-team-member'")));
+        assertEquals(0L, (long) db.snapshot(c -> Sql.queryLong(c, "SELECT COUNT(*) FROM password_reset_tokens WHERE user_id = 'usr-team-member'")));
+        assertEquals(0L, (long) db.snapshot(c -> Sql.queryLong(c, "SELECT COUNT(*) FROM revoked_tokens WHERE user_id = 'usr-team-member'")));
+        assertEquals(0L, (long) db.snapshot(c -> Sql.queryLong(c, "SELECT COUNT(*) FROM ai_conversations WHERE user_id = 'usr-team-member'")));
+        assertEquals(1L, (long) db.snapshot(c -> Sql.queryLong(c, "SELECT COUNT(*) FROM erp_records WHERE tenant_id = 'tenant-team-access' "
+                + "AND collection = 'core.users' AND record_id = 'usr-team-member' AND deleted")));
+        assertTrue(db.snapshot(c -> Sql.queryLong(c, "SELECT COUNT(*) FROM erp_record_history WHERE tenant_id = 'tenant-team-access' "
+                + "AND collection = 'core.users' AND record_id = 'usr-team-member' AND operation = 'delete'")) > 0);
+        assertThrows(ApiException.class, () -> controller.deleteTeamMember("usr-team-member", request));
+        var replacement = member.deepCopy();
+        replacement.put("id", "usr-team-member-again");
+        AdminController.TeamMemberAccess reissued = controller.onboardTeamMember(replacement, request);
+        assertEquals("team.member@example.com", reissued.emailedTo());
+        assertEquals("tenant-team-access", auth.authenticate(auth.login("team.member@example.com", reissued.temporaryPassword(), "10.0.0.18").token()).tenantId());
+        mailConfigured[0] = false;
+        ApiException unavailable = assertThrows(ApiException.class,
+                () -> controller.resendTeamMemberInvitation("usr-team-member-again", request));
+        assertEquals(503, unavailable.getStatus());
+        var withoutMail = member.deepCopy();
+        withoutMail.put("id", "usr-team-no-mail");
+        withoutMail.put("email", "team.no.mail@example.com");
+        AdminController.TeamMemberAccess noMailAccess = controller.onboardTeamMember(withoutMail, request);
+        assertEquals(null, noMailAccess.emailedTo());
+        assertTrue(noMailAccess.emailError().contains("SMTP host"));
     }
 }

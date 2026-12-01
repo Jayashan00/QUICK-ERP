@@ -42,6 +42,7 @@
     "qa:api": "node scripts/run-api-qa.mjs",
     "qa:maintenance": "node scripts/run-maintenance-qa.mjs",
     "qa:all": "node scripts/run-all-qa.mjs",
+    "qa:general-settings": "node scripts/run-general-settings-qa.mjs",
     "seed:export": "node scripts/run-seed-export.mjs",
     "qa:backend": "node scripts/run-backend-e2e-qa.mjs",
     "qa:ai": "node scripts/run-ai-assistant-qa.mjs",
@@ -81,7 +82,8 @@
   },
   "pnpm": {
     "overrides": {
-      "source-map-js": "^1.2.2"
+      "source-map-js": "^1.2.2",
+      "cross-spawn": "^7.1.0"
     }
   },
   "packageManager": "pnpm@9.15.0+sha512.76e2379760a4328ec4415815bcd6628dee727af3779aaa4c914e3944156c4299921a89f976381ee107d41f12cfa4b66681ca9c718f0668fa0831ed4c6d8ba56c"

@@ -6,6 +6,7 @@ import { loginActivityService } from '@/features/settings/security/services/logi
 import { useBranch } from '@/core/branch/branch-context';
 import { auditEventService } from '@/core/audit';
 import { notificationService } from '@/features/notifications/services/notificationService';
+import { isBackendEnabled } from '@/core/persistence/backendSession';
 
 export function useLoginSessions() {
   const { tenantId } = useTenant();
@@ -24,12 +25,13 @@ export function useLoginSessions() {
     queryKey: key,
     queryFn: () => loginActivityService.getSessions(requireTenant()),
     enabled,
+    refetchInterval: isBackendEnabled() ? 30_000 : false,
   });
   const revoke = useMutation({
     mutationFn: (sessionId: string) =>
       loginActivityService.revokeSession(requireTenant(), sessionId),
     onSuccess: async (session) => {
-      if (tenantId && user) auditEventService.record({ tenantId, branchId: branchId ?? undefined, actorId: user.id, actorName: user.name, module: 'security', entityType: 'User Session', entityId: session.id, reference: session.userEmail, action: 'Session revoked', description: `${user.name} revoked a login session for ${session.userName}.`, relatedRoute: '/settings/login-activity', sensitivity: 'security' });
+      if (!isBackendEnabled() && tenantId && user) auditEventService.record({ tenantId, branchId: branchId ?? undefined, actorId: user.id, actorName: user.name, module: 'security', entityType: 'User Session', entityId: session.id, reference: session.userEmail, action: 'Session revoked', description: `${user.name} revoked a login session for ${session.userName}.`, relatedRoute: '/settings/login-activity', sensitivity: 'security' });
       if (tenantId) await notificationService.publish({ tenantId, branchId: branchId ?? undefined, userId: session.userId, audience: 'user', title: 'Session revoked', message: `${session.device} was signed out by ${user?.name ?? 'an administrator'}.`, type: 'info', priority: 'high', module: 'system', relatedEntity: 'user_session', relatedRecordId: session.id, actionLabel: 'Review security', actionUrl: '/security', requiredPermission: 'notifications.view' });
       return client.invalidateQueries({ queryKey: key });
     },
@@ -49,7 +51,7 @@ export function useLoginSessions() {
       );
     },
     onSuccess: (count) => {
-      if (tenantId && user) auditEventService.record({ tenantId, branchId: branchId ?? undefined, actorId: user.id, actorName: user.name, module: 'security', entityType: 'User Session', entityId: user.id, reference: user.email, action: 'Sessions revoked', description: `${user.name} revoked ${count} other active session${count === 1 ? '' : 's'}.`, relatedRoute: '/settings/login-activity', sensitivity: 'security' });
+      if (!isBackendEnabled() && tenantId && user) auditEventService.record({ tenantId, branchId: branchId ?? undefined, actorId: user.id, actorName: user.name, module: 'security', entityType: 'User Session', entityId: user.id, reference: user.email, action: 'Sessions revoked', description: `${user.name} revoked ${count} other active session${count === 1 ? '' : 's'}.`, relatedRoute: '/settings/login-activity', sensitivity: 'security' });
       return client.invalidateQueries({ queryKey: key });
     },
   });

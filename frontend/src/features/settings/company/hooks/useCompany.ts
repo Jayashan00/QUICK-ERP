@@ -6,13 +6,13 @@ import { companyService } from '@/features/settings/company/services/companyServ
 
 export function useCompany() {
   const queryClient = useQueryClient();
-  const { tenantId } = useTenant();
+  const { tenantId, currentTenant } = useTenant();
 
   const companyQuery = useQuery({
     queryKey: companyKeys.profile(tenantId ?? ''),
     queryFn: () => {
       if (!tenantId) throw new Error('Tenant context is unavailable.');
-      return companyService.getCompany(tenantId);
+      return companyService.getCompany(tenantId, currentTenant);
     },
     enabled: Boolean(tenantId),
   });
@@ -20,7 +20,7 @@ export function useCompany() {
   const updateMutation = useMutation({
     mutationFn: (data: Partial<Company>) => {
       if (!tenantId) throw new Error('Tenant context is unavailable.');
-      return companyService.updateCompany(tenantId, data);
+      return companyService.updateCompany(tenantId, data, currentTenant);
     },
     onSuccess: (updated) => {
       queryClient.setQueryData(companyKeys.profile(updated.tenantId), updated);

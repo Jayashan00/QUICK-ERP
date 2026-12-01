@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -61,13 +62,34 @@ public class AuthController {
 
     @PostMapping("/login")
     public Map<String, Object> login(@RequestBody LoginRequest body, HttpServletRequest request) {
-        return loginBody(authService.login(body.email(), body.password(), request.getRemoteAddr()));
+        return loginBody(authService.login(body.email(), body.password(), request.getRemoteAddr(), request.getHeader("User-Agent")));
     }
 
     /** Second sign-in step: { challenge, code } from an authenticator app or a recovery code. */
     @PostMapping("/mfa/verify")
-    public Map<String, Object> verifyMfa(@RequestBody MfaVerifyRequest body) {
-        return loginBody(authService.verifyMfaLogin(body.challenge(), body.code()));
+    public Map<String, Object> verifyMfa(@RequestBody MfaVerifyRequest body, HttpServletRequest request) {
+        return loginBody(authService.verifyMfaLogin(body.challenge(), body.code(), request.getRemoteAddr(), request.getHeader("User-Agent")));
+    }
+
+    @GetMapping("/login-activity")
+    public List<AuthService.LoginActivity> loginActivity(HttpServletRequest request) {
+        Principal principal = AuthInterceptor.principal(request);
+        String bearer = request.getHeader("Authorization");
+        if (bearer != null && bearer.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            authService.observeCurrentLogin(principal, bearer.substring(7).trim(), request.getRemoteAddr(), request.getHeader("User-Agent"));
+        }
+        return authService.loginActivity(principal);
+    }
+
+    @PostMapping("/login-activity/{sessionId}/revoke")
+    public ResponseEntity<Void> revokeSession(@PathVariable String sessionId, HttpServletRequest request) {
+        authService.revokeLoginActivity(AuthInterceptor.principal(request), sessionId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/login-activity/revoke-others")
+    public Map<String, Integer> revokeOtherSessions(HttpServletRequest request) {
+        return Map.of("count", authService.revokeOtherLoginActivity(AuthInterceptor.principal(request)));
     }
 
     @GetMapping("/mfa")
@@ -117,7 +139,8 @@ public class AuthController {
     /** Changes the password, signs out other devices and returns a new token for this device: { token, expiresAt }. */
     @PostMapping("/change-password")
     public Map<String, Object> changePassword(@RequestBody ChangePasswordRequest body, HttpServletRequest request) {
-        TokenService.Issued issued = authService.changePassword(AuthInterceptor.principal(request), body.currentPassword(), body.newPassword());
+        TokenService.Issued issued = authService.changePassword(AuthInterceptor.principal(request), body.currentPassword(), body.newPassword(),
+                request.getRemoteAddr(), request.getHeader("User-Agent"));
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("token", issued.token());
         response.put("expiresAt", issued.expiresAt().toString());

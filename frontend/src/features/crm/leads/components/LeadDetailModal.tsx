@@ -1,3 +1,5 @@
+import { formatDateTime } from '@/shared/utils/formatters';
+import { formatDate as formatErpDate } from '@/shared/utils/formatters';
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useLocation } from 'react-router-dom';
 import { z } from 'zod';
@@ -73,12 +75,7 @@ function formatDate(value?: string) {
     return value;
   }
 
-  return new Intl.DateTimeFormat(
-    "en-US",
-    {
-      dateStyle: "medium",
-    },
-  ).format(date);
+  return formatErpDate(date);
 }
 
 
@@ -350,9 +347,9 @@ export function LeadDetailModal({
               {lead.convertedAt && (
                 <div className="mt-1 text-xs text-emerald-800">
                   Converted:{" "}
-                  {new Date(
+                  {formatDateTime(
                     lead.convertedAt,
-                  ).toLocaleString()}
+                  )}
                 </div>
               )}
             </div>

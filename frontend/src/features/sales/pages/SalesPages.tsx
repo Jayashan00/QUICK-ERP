@@ -1,3 +1,4 @@
+import { formatDate, formatDateTime } from '@/shared/utils/formatters';
 import { ModuleDashboardPage } from "@/features/dashboard/components/ModuleDashboard";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -326,7 +327,7 @@ function SalesDetail({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="text-sm text-slate-500">
               Created by {row.createdByName} ·{" "}
-              {new Date(row.createdAt).toLocaleString()}
+              {formatDateTime(row.createdAt)}
             </div>
             <div className="flex flex-wrap gap-2">
               <StatusBadge status={row.status} />
@@ -447,7 +448,7 @@ function SalesDetail({
                               {delivery.referenceNumber}
                             </TenantLink>
                             <p className="mt-1 text-xs text-slate-500">
-                              Delivery date: {new Date(`${delivery.deliveryDate}T00:00:00`).toLocaleDateString()}
+                              Delivery date: {formatDate(`${delivery.deliveryDate}T00:00:00`)}
                             </p>
                           </div>
                           <StatusBadge status={delivery.status} />
@@ -627,7 +628,7 @@ function SalesListPage<T extends ListDocument>(props: ListPageProps<T>) {
     {
       key: "createdAt",
       header: "Created",
-      render: (row) => new Date(row.createdAt).toLocaleDateString(),
+      render: (row) => formatDate(row.createdAt),
     },
     ...(props.actions
       ? [

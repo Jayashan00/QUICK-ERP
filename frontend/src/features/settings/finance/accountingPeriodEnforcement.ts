@@ -25,6 +25,10 @@ const lastDay = (year: number, month: number) => new Date(year, month, 0).getDat
 
 export function fiscalYearRange(tenantId: string, anchor = new Date()) {
   const settings = list<FinancialYearSettings>('settings.financialYear').find(row => row.tenantId === tenantId);
+  return fiscalYearRangeFor(settings, anchor);
+}
+
+function fiscalYearRangeFor(settings: FinancialYearSettings | undefined, anchor: Date) {
   const startMonth = settings?.startMonth ?? 1, startDay = settings?.startDay ?? 1;
   const endMonth = settings?.endMonth ?? 12, endDay = settings?.endDay ?? 31;
   const candidate = new Date(anchor.getFullYear(), startMonth - 1, Math.min(startDay, lastDay(anchor.getFullYear(), startMonth)));
@@ -37,32 +41,32 @@ export function fiscalYearRange(tenantId: string, anchor = new Date()) {
   };
 }
 
-export function ensureMonthlyPeriods(tenantId: string, anchor = new Date()) {
-  const settings = list<FinancialYearSettings>('settings.financialYear').find(row => row.tenantId === tenantId);
+export function prepareMonthlyPeriods(tenantId: string, settings: FinancialYearSettings, anchor = new Date()) {
   const accessor = getStateAccessor('settings.periods');
-  if (!settings?.autoCreatePeriods || accessor?.kind !== 'list') return [] as AccountingPeriod[];
+  if (!settings.autoCreatePeriods || accessor?.kind !== 'list') return [] as AccountingPeriod[];
   const periods = accessor.get() as AccountingPeriod[];
-  const range = fiscalYearRange(tenantId, anchor);
+  const range = fiscalYearRangeFor(settings, anchor);
   const created: AccountingPeriod[] = [];
   for (let cursor = new Date(`${range.startDate}T12:00:00`); key(cursor) <= range.endDate;) {
     const monthStart = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
     const monthEnd = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0);
     const startDate = key(monthStart) < range.startDate ? range.startDate : key(monthStart);
     const endDate = key(monthEnd) > range.endDate ? range.endDate : key(monthEnd);
-    const exists = periods.some(period => period.tenantId === tenantId && startDate <= period.endDate && endDate >= period.startDate);
-    if (!exists) {
+    const existing = periods.find(period => period.tenantId === tenantId && startDate <= period.endDate && endDate >= period.startDate);
+    if (existing && (existing.startDate !== startDate || existing.endDate !== endDate)) throw new Error(`The configured year overlaps ${existing.name}. Existing periods remain unchanged.`);
+    if (!existing) {
       const timestamp = new Date().toISOString();
-      const item: AccountingPeriod = { id: `period-${tenantId}-${startDate}`, tenantId, name: monthStart.toLocaleString('en', { month: 'long', year: 'numeric' }), startDate, endDate, status: 'open', createdAt: timestamp, updatedAt: timestamp };
-      periods.push(item); created.push(item);
+      const item: AccountingPeriod = { id: `period-${tenantId}-${startDate}`, tenantId, name: monthStart.toLocaleString('en', { month: 'long', year: 'numeric' }), startDate, endDate, status: 'draft', createdAt: timestamp, updatedAt: timestamp };
+      created.push(item);
     }
     cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1);
   }
+  accessor.set([...periods, ...created]);
   return created;
 }
 
 export function assertOpenAccountingPeriod(tenantId: string, date: string, action = 'record this transaction') {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(parse(date).getTime())) throw new Error('Enter a valid transaction date.');
-  ensureMonthlyPeriods(tenantId, parse(date));
   const period = list<AccountingPeriod>('settings.periods').find(row => row.tenantId === tenantId && date >= row.startDate && date <= row.endDate);
   if (!period) throw new Error(`No accounting period is configured for ${date}. Create an open period before you ${action}.`);
   if (period.status !== 'open') throw new Error(`${period.name} is ${period.status}. Reopen the period before you ${action}.`);

@@ -1,3 +1,4 @@
+import { formatDateTime } from '@/shared/utils/formatters';
 import { useMemo, useState } from "react";
 import { LogOut, ShieldAlert } from "lucide-react";
 import { Button } from "@/shared/components/common/Button";
@@ -57,12 +58,12 @@ const columns: Column<LoginSession>[] = [
   {
     key: "loginAt",
     header: "Login time",
-    render: (row) => new Date(row.loginAt).toLocaleString(),
+    render: (row) => formatDateTime(row.loginAt),
   },
   {
     key: "lastActivityAt",
     header: "Last activity",
-    render: (row) => new Date(row.lastActivityAt).toLocaleString(),
+    render: (row) => formatDateTime(row.lastActivityAt),
   },
   {
     key: "status",

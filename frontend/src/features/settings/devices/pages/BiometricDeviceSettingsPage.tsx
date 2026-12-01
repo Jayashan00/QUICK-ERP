@@ -1,3 +1,4 @@
+import { formatDateTime } from '@/shared/utils/formatters';
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -262,7 +263,7 @@ function BiometricForm({
           </div>
           {settings.lastSyncedAt && (
             <p className="text-xs text-slate-500">
-              Last mock sync: {new Date(settings.lastSyncedAt).toLocaleString()}
+              Last mock sync: {formatDateTime(settings.lastSyncedAt)}
             </p>
           )}
           <TestResultBanner result={result} />

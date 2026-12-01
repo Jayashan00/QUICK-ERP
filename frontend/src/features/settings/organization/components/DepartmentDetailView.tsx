@@ -1,3 +1,4 @@
+import { formatDate } from '@/shared/utils/formatters';
 import { Users, Building2, FileText } from 'lucide-react';
 import { Card } from '@/shared/components/common/Card';
 import { StatusBadge } from '@/shared/components/common/StatusBadge';
@@ -86,8 +87,8 @@ export function DepartmentDetailView({ department }: DepartmentDetailViewProps) 
       {/* Audit Timestamps */}
       <Card className="p-4 bg-slate-50 text-xs text-slate-500">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span>Created: {new Date(department.createdAt).toLocaleDateString()}</span>
-          <span>Last Updated: {new Date(department.updatedAt).toLocaleDateString()}</span>
+          <span>Created: {formatDate(department.createdAt)}</span>
+          <span>Last Updated: {formatDate(department.updatedAt)}</span>
         </div>
       </Card>
     </div>

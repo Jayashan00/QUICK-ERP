@@ -1,3 +1,4 @@
+import { formatDate, formatDateTime } from '@/shared/utils/formatters';
 import { useState } from 'react';
 import { Modal } from '@/shared/components/common/Modal';
 import { StatusBadge } from '@/shared/components/common/StatusBadge';
@@ -151,7 +152,7 @@ export function CustomerDetailModal({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="rounded-lg border border-slate-200 p-3">
             <div className="flex items-center gap-2 text-sm font-semibold text-slate-900"><History size={15} /> Activity & History</div>
-            <div className="mt-2 text-xs text-slate-500">Account updated {new Date(customer.updatedAt).toLocaleString()}.</div>
+            <div className="mt-2 text-xs text-slate-500">Account updated {formatDateTime(customer.updatedAt)}.</div>
           </div>
         </div>
 
@@ -242,9 +243,9 @@ export function CustomerDetailModal({
         {/* Audit timestamps */}
         <div className="flex flex-col gap-2 border-t border-slate-200 pt-3 text-xs text-slate-500 sm:flex-row sm:justify-between">
           <span className="flex items-center gap-1">
-            <Calendar size={12} /> Created: {new Date(customer.createdAt).toLocaleDateString()}
+            <Calendar size={12} /> Created: {formatDate(customer.createdAt)}
           </span>
-          <span>Updated: {new Date(customer.updatedAt).toLocaleDateString()}</span>
+          <span>Updated: {formatDate(customer.updatedAt)}</span>
         </div>
       </div>
     </Modal>

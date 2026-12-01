@@ -23,7 +23,7 @@ public class WebConfig implements WebMvcConfigurer {
     }
 
     private static final String[] PROTECTED_PATHS = {
-            "/auth/me", "/auth/change-password", "/auth/logout", "/auth/logout-all",
+            "/auth/me", "/auth/change-password", "/auth/logout", "/auth/logout-all", "/auth/login-activity", "/auth/login-activity/**",
             "/auth/mfa", "/auth/mfa/setup", "/auth/mfa/enable", "/auth/mfa/disable",
             "/state", "/state/**", "/users/**", "/platform/**", "/files", "/ai/**",
             "/sales/quotations/**", "/sales/orders/**", "/sales/invoices/**",

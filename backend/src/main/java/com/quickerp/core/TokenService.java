@@ -16,7 +16,7 @@ import javax.crypto.spec.SecretKeySpec;
 public final class TokenService {
 
     /** Claims of a verified token. {@code version} is matched against app_users.token_version on every request. */
-    public record Claims(String userId, String tenantId, boolean superAdmin, Instant expiresAt, long version, String tokenId) {
+    public record Claims(String userId, String tenantId, boolean superAdmin, Instant expiresAt, long version, String tokenId, Instant issuedAt) {
     }
 
     public record Issued(String token, Instant expiresAt) {
@@ -123,7 +123,7 @@ public final class TokenService {
             if (userId.isEmpty() || tenantId.isEmpty()) return null;
             // Tokens issued before token versions existed carry no "ver" and count as version 0.
             return new Claims(userId, tenantId, payload.path("sa").asBoolean(false), Instant.ofEpochSecond(exp),
-                    payload.path("ver").asLong(0), payload.path("jti").asText(null));
+                    payload.path("ver").asLong(0), payload.path("jti").asText(null), Instant.ofEpochSecond(payload.path("iat").asLong(0)));
         } catch (IllegalArgumentException | java.io.IOException error) {
             return null;
         }

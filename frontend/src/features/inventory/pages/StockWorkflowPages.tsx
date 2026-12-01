@@ -1,3 +1,4 @@
+import { formatDate, formatDateTime } from '@/shared/utils/formatters';
 import { useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { TenantLink } from "@/core/routing";
@@ -70,7 +71,7 @@ function WorkflowDetail({ row, onClose }: { row: WorkflowRow | null; onClose: ()
   const sync = useSync();
   return <Modal isOpen={Boolean(row)} onClose={onClose} title={row ? `${row.referenceNumber} details` : "Workflow details"} maxWidth="820px">
     {row && <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3"><div><div className="text-sm text-slate-500">Created by {row.createdByName}</div><div className="text-sm text-slate-500">{new Date(row.createdAt).toLocaleString()}</div></div><div className="flex flex-wrap gap-2"><StatusBadge status={row.status} /><SyncStatusBadge status={sync.getRecordStatus("stock", row.id)} /></div></div>
+      <div className="flex flex-wrap items-center justify-between gap-3"><div><div className="text-sm text-slate-500">Created by {row.createdByName}</div><div className="text-sm text-slate-500">{formatDateTime(row.createdAt)}</div></div><div className="flex flex-wrap gap-2"><StatusBadge status={row.status} /><SyncStatusBadge status={sync.getRecordStatus("stock", row.id)} /></div></div>
       <div><h3 className="mb-2 text-sm font-semibold text-slate-900">Stock lines</h3><div className="overflow-x-auto rounded-lg border border-slate-200"><table className="min-w-full divide-y divide-slate-200 text-sm"><thead className="bg-slate-50 text-left text-xs uppercase text-slate-500"><tr><th className="px-3 py-2">Product</th><th className="px-3 py-2 text-right">Quantity</th><th className="px-3 py-2">Count / Tracking</th></tr></thead><tbody className="divide-y divide-slate-100">{row.lines.map((line) => <tr key={line.id}><td className="px-3 py-2 font-medium text-slate-800">{products.data?.find((item) => item.id === line.productId)?.name ?? line.productId}</td><td className="px-3 py-2 text-right">{line.quantity}</td><td className="px-3 py-2 text-slate-600">{isCountLine(line) ? `System ${line.systemQuantity} · Physical ${line.physicalQuantity} · Variance ${line.variance > 0 ? "+" : ""}${line.variance}` : line.batchReference ? `Batch ${line.batchReference}` : line.serialReferences?.join(", ") || "—"}</td></tr>)}</tbody></table></div></div>
       <div className="grid gap-6 lg:grid-cols-2"><section><h3 className="mb-3 text-sm font-semibold text-slate-900">Approval history</h3><ApprovalTimeline history={row.approval.history} /></section><section><h3 className="mb-3 text-sm font-semibold text-slate-900">Audit trail</h3><AuditTimeline entries={row.auditEntries} /></section></div>
     </div>}
@@ -87,7 +88,7 @@ function WorkflowPage<T extends WorkflowRow>(props: WorkflowPageProps<T>) {
     { key: "syncStatus", header: "Sync", render: (row) => <SyncStatusBadge status={sync.getRecordStatus("stock", row.id)} /> },
     { key: "lines", header: "Products", render: (row) => <div><div className="font-medium text-slate-800">{productOptions.data?.find((item) => item.id === row.lines[0]?.productId)?.name ?? `${row.lines.length} product line(s)`}</div>{row.lines.length > 1 && <div className="text-xs text-slate-500">+{row.lines.length - 1} more</div>}</div> },
     { key: "location", header: "Branch / Route", render: props.location },
-    { key: "createdAt", header: "Created", render: (row) => <div><div>{new Date(row.createdAt).toLocaleDateString()}</div><div className="text-xs text-slate-500">{row.createdByName}</div></div> },
+    { key: "createdAt", header: "Created", render: (row) => <div><div>{formatDate(row.createdAt)}</div><div className="text-xs text-slate-500">{row.createdByName}</div></div> },
     ...(props.actions ? [{ key: "workflowActions", header: "Actions", render: (row: T) => <div onClick={(event) => event.stopPropagation()}>{props.actions?.(row)}</div> } satisfies Column<T>] : []),
   ];
   if (props.query.error) return <PageContainer><PageHeader title={props.title} description={props.description} /><ErrorState title={`Unable to load ${props.title.toLowerCase()}`} message="The scoped workflow records could not be loaded." onRetry={() => void props.query.refetch()} /></PageContainer>;

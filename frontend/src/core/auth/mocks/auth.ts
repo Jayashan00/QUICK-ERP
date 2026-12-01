@@ -1,5 +1,6 @@
 import { mockUsers } from './users';
 import type { PlatformUserRecord } from '@/features/platform/types/platform';
+import type { User } from '@/core/auth/types/user';
 
 const MOCK_PASSWORD = 'QuickERP123!';
 
@@ -38,6 +39,17 @@ export function registerMockPlatformUser(record: PlatformUserRecord, password: s
     updatedAt: now,
   });
   mockCredentials[record.id] = password;
+}
+
+export function registerMockTenantUser(user: User, password: string) {
+  if (!mockUsers.some((candidate) => candidate.id === user.id)) mockUsers.push(user);
+  mockCredentials[user.id] = password;
+}
+
+export function unregisterMockTenantUser(userId: string) {
+  const index = mockUsers.findIndex((candidate) => candidate.id === userId && !candidate.isSuperAdmin);
+  if (index >= 0) mockUsers.splice(index, 1);
+  delete mockCredentials[userId];
 }
 
 export async function authenticateMockUser(email: string, password: string) {
