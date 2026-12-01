@@ -12,6 +12,8 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Locale;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /** Sign-in, token validation and password management. */
@@ -22,6 +24,11 @@ public final class AuthService {
     }
 
     public record Identity(JsonNode user, JsonNode tenant) {
+    }
+
+    public record LoginActivity(String id, String tenantId, String userId, String userName, String userEmail,
+                                String device, String browser, String ipAddress, String location,
+                                Instant loginAt, Instant lastActivityAt, String status, boolean isCurrent) {
     }
 
     private static final int MIN_PASSWORD = 8;
@@ -79,6 +86,10 @@ public final class AuthService {
     }
 
     public LoginResult login(String email, String password, String remoteAddress) {
+        return login(email, password, remoteAddress, "");
+    }
+
+    public LoginResult login(String email, String password, String remoteAddress, String userAgent) {
         if (email == null || email.isBlank() || password == null || password.isEmpty()) {
             throw ApiException.unauthorized("Invalid email or password.");
         }
@@ -108,6 +119,7 @@ public final class AuthService {
                     Sql.update(connection, "UPDATE app_users SET failed_logins = ? WHERE id = ?", failures, user.id());
                 }
                 recordSecurityAudit(connection, user, "Login failed", "A sign-in attempt failed for this user account.");
+                recordLoginActivity(connection, user, null, remoteAddress, userAgent, "failed");
                 // Commit the failure counter, then report the failure.
                 connection.commit();
                 throw ApiException.unauthorized("Invalid email or password.");
@@ -129,12 +141,17 @@ public final class AuthService {
             }
             recordSecurityAudit(connection, user, "Logged in", "The user signed in successfully.");
             TokenService.Issued issued = tokens.issue(user.id(), user.tenantId(), user.superAdmin(), user.tokenVersion());
+            recordLoginActivity(connection, user, issued, remoteAddress, userAgent, "active");
             return new LoginResult(issued.token(), issued.expiresAt(), userView(user), tenantView(user), false, null);
         });
     }
 
     /** Second sign-in step for users with two-factor authentication. */
     public LoginResult verifyMfaLogin(String challenge, String code) {
+        return verifyMfaLogin(challenge, code, "", "");
+    }
+
+    public LoginResult verifyMfaLogin(String challenge, String code, String remoteAddress, String userAgent) {
         TokenService.Claims claims = tokens.verifyChallenge(challenge);
         if (claims == null) throw ApiException.unauthorized("The sign-in request has expired. Sign in again.");
         if (maintenanceService != null && maintenanceService.isMaintenanceActive() && !claims.superAdmin()) {
@@ -148,12 +165,14 @@ public final class AuthService {
                 throw ApiException.unauthorized("The sign-in request has expired. Sign in again.");
             }
             if (!mfa.verifyForLogin(connection, user.id(), code)) {
+                recordLoginActivity(connection, user, null, remoteAddress, userAgent, "failed");
                 connection.commit();
                 throw ApiException.validation("code", "The verification code is invalid or has already been used.");
             }
             Sql.update(connection, "UPDATE app_users SET last_login_at = now() WHERE id = ?", user.id());
             recordSecurityAudit(connection, user, "Logged in", "The user completed multi-factor authentication and signed in.");
             TokenService.Issued issued = tokens.issue(user.id(), user.tenantId(), user.superAdmin(), user.tokenVersion());
+            recordLoginActivity(connection, user, issued, remoteAddress, userAgent, "active");
             return new LoginResult(issued.token(), issued.expiresAt(), userView(user), tenantView(user), false, null);
         });
     }
@@ -162,7 +181,7 @@ public final class AuthService {
     public Principal authenticate(String token) {
         TokenService.Claims claims = tokens.verify(token);
         if (claims == null) throw ApiException.unauthorized("Your session has expired. Sign in again.");
-        return db.snapshot(connection -> {
+        Principal principal = db.snapshot(connection -> {
             UserRow user = findUser(connection, "WHERE u.id = ?", claims.userId());
             if (user == null || !user.tenantId().equals(claims.tenantId()) || user.superAdmin() != claims.superAdmin()
                     || !"active".equals(user.status()) || !"active".equals(user.tenantStatus())
@@ -176,6 +195,12 @@ public final class AuthService {
             return new Principal(user.id(), user.tenantId(), user.superAdmin(), user.roleId(), user.email(),
                     claims.tokenId(), claims.expiresAt());
         });
+        if (principal.tokenId() != null) db.tx(connection -> {
+            Sql.update(connection, "UPDATE login_activity SET last_activity_at = now() WHERE id = ? AND status = 'active' "
+                    + "AND last_activity_at < now() - interval '1 minute'", principal.tokenId());
+            return null;
+        });
+        return principal;
     }
 
     public Identity me(Principal principal) {
@@ -191,6 +216,11 @@ public final class AuthService {
      * token for the current device, so the caller stays signed in.
      */
     public TokenService.Issued changePassword(Principal principal, String currentPassword, String newPassword) {
+        return changePassword(principal, currentPassword, newPassword, "", "");
+    }
+
+    public TokenService.Issued changePassword(Principal principal, String currentPassword, String newPassword,
+                                              String remoteAddress, String userAgent) {
         validatePassword(newPassword);
         if (newPassword.equals(currentPassword)) {
             throw ApiException.validation("newPassword", "The new password must be different from the current password.");
@@ -203,7 +233,12 @@ public final class AuthService {
             Sql.update(connection, "UPDATE app_users SET password_hash = ?, password_changed_at = now(), "
                     + "token_version = token_version + 1, updated_at = now() WHERE id = ?", hasher.hash(newPassword), user.id());
             recordSecurityAudit(connection, user, "Password changed", "The user changed their account password.");
-            return tokens.issue(user.id(), user.tenantId(), user.superAdmin(), user.tokenVersion() + 1);
+            Sql.update(connection, "UPDATE login_activity SET status = 'revoked' WHERE user_id = ? AND status = 'active'", user.id());
+            TokenService.Issued issued = tokens.issue(user.id(), user.tenantId(), user.superAdmin(), user.tokenVersion() + 1);
+            recordLoginActivity(connection, user, issued, remoteAddress, userAgent, "active");
+            Sql.update(connection, "UPDATE login_activity SET token_version = ? WHERE id = ?", user.tokenVersion() + 1,
+                    tokens.verify(issued.token()).tokenId());
+            return issued;
         });
     }
 
@@ -214,6 +249,7 @@ public final class AuthService {
             Sql.update(connection, "DELETE FROM revoked_tokens WHERE expires_at < now()");
             Sql.update(connection, "INSERT INTO revoked_tokens (token_id, user_id, expires_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
                     principal.tokenId(), principal.userId(), OffsetDateTime.ofInstant(principal.tokenExpiresAt(), ZoneOffset.UTC));
+            Sql.update(connection, "UPDATE login_activity SET status = 'revoked' WHERE id = ? AND user_id = ?", principal.tokenId(), principal.userId());
             recordSecurityAudit(connection, principal, "Logged out", "The user ended the current session.");
             return null;
         });
@@ -224,6 +260,7 @@ public final class AuthService {
         db.tx(connection -> {
             int changed = Sql.update(connection, "UPDATE app_users SET token_version = token_version + 1, updated_at = now() WHERE id = ?",
                     principal.userId());
+            Sql.update(connection, "UPDATE login_activity SET status = 'revoked' WHERE user_id = ? AND status = 'active'", principal.userId());
             recordSecurityAudit(connection, principal, "Sessions revoked", "The user signed out all active sessions.");
             return changed;
         });
@@ -244,8 +281,131 @@ public final class AuthService {
             }
             Sql.update(connection, "UPDATE app_users SET password_hash = ?, password_changed_at = now(), failed_logins = 0, locked_until = NULL, "
                     + "token_version = token_version + 1, updated_at = now() WHERE id = ?", hasher.hash(newPassword), user.id());
+            Sql.update(connection, "UPDATE login_activity SET status = 'revoked' WHERE user_id = ? AND status = 'active'", user.id());
             recordSecurityAudit(connection, principal, "User password reset", "An administrator reset the password for " + user.email() + ".");
             return null;
+        });
+    }
+
+    private void recordLoginActivity(Connection connection, UserRow user, TokenService.Issued issued,
+                                     String remoteAddress, String userAgent, String status) throws SQLException {
+        if (user.superAdmin()) return;
+        String id = issued == null ? UUID.randomUUID().toString() : tokens.verify(issued.token()).tokenId();
+        String address = remoteAddress == null || remoteAddress.isBlank() ? "Unavailable" : remoteAddress;
+        String agent = userAgent == null ? "" : userAgent;
+        Sql.update(connection, "INSERT INTO login_activity(id, tenant_id, user_id, token_version, status, ip_address, user_agent, expires_at) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", id, user.tenantId(), user.id(),
+                issued == null ? null : user.tokenVersion(), status,
+                address.substring(0, Math.min(address.length(), 100)), agent.substring(0, Math.min(agent.length(), 512)),
+                issued == null ? null : OffsetDateTime.ofInstant(issued.expiresAt(), ZoneOffset.UTC));
+    }
+
+    private void requireLoginActivityPermission(Connection connection, Principal principal, boolean edit) throws SQLException {
+        if (principal.superAdmin() || Principal.PLATFORM_TENANT.equals(principal.tenantId())) {
+            throw ApiException.forbidden("Tenant login activity is unavailable in platform scope.");
+        }
+        Permissions permissions = access.permissions(connection, principal);
+        boolean allowed = edit
+                ? permissions.matchesAny(List.of("settings.login_activity.delete", "settings.login_activity.configure"))
+                : permissions.matches("settings.login_activity.view");
+        if (!allowed) throw ApiException.forbidden("You do not have permission to access login activity.");
+    }
+
+    /** Adds a token issued before session tracking was installed when its owner opens the page. */
+    public void observeCurrentLogin(Principal principal, String token, String remoteAddress, String userAgent) {
+        TokenService.Claims claims = tokens.verify(token);
+        if (claims == null || claims.tokenId() == null || principal.superAdmin()
+                || !claims.tokenId().equals(principal.tokenId()) || !claims.userId().equals(principal.userId())
+                || !claims.tenantId().equals(principal.tenantId())) return;
+        db.tx(connection -> {
+            requireLoginActivityPermission(connection, principal, false);
+            String address = remoteAddress == null || remoteAddress.isBlank() ? "Unavailable" : remoteAddress;
+            String agent = userAgent == null ? "" : userAgent;
+            Sql.update(connection, "INSERT INTO login_activity(id, tenant_id, user_id, token_version, status, ip_address, user_agent, "
+                            + "login_at, last_activity_at, expires_at) VALUES (?, ?, ?, ?, 'active', ?, ?, ?, now(), ?) ON CONFLICT DO NOTHING",
+                    claims.tokenId(), principal.tenantId(), principal.userId(), claims.version(),
+                    address.substring(0, Math.min(address.length(), 100)), agent.substring(0, Math.min(agent.length(), 512)),
+                    OffsetDateTime.ofInstant(claims.issuedAt(), ZoneOffset.UTC), OffsetDateTime.ofInstant(claims.expiresAt(), ZoneOffset.UTC));
+            return null;
+        });
+    }
+
+    public List<LoginActivity> loginActivity(Principal principal) {
+        return db.snapshot(connection -> {
+            requireLoginActivityPermission(connection, principal, false);
+            List<LoginActivity> result = new ArrayList<>();
+            String sql = "SELECT a.*, u.email, u.status AS account_status, COALESCE(NULLIF(u.profile->>'name', ''), u.email) AS user_name, u.token_version AS current_version "
+                    + "FROM login_activity a JOIN app_users u ON u.id = a.user_id AND u.tenant_id = a.tenant_id "
+                    + "WHERE a.tenant_id = ? ORDER BY a.login_at DESC LIMIT 1000";
+            try (PreparedStatement statement = Sql.prepare(connection, sql, principal.tenantId());
+                 ResultSet rows = statement.executeQuery()) {
+                while (rows.next()) {
+                    String agent = rows.getString("user_agent");
+                    String device = agent.contains("Android") ? "Android device" : agent.contains("iPhone") ? "iPhone"
+                            : agent.contains("Windows") ? "Windows computer" : agent.contains("Macintosh") ? "Mac computer" : "Unknown device";
+                    String browser = agent.contains("Edg/") ? "Edge" : agent.contains("Chrome/") ? "Chrome"
+                            : agent.contains("Firefox/") ? "Firefox" : agent.contains("Safari/") ? "Safari" : "Unknown browser";
+                    String status = rows.getString("status");
+                    Timestamp expires = rows.getTimestamp("expires_at");
+                    Long version = (Long) rows.getObject("token_version");
+                    if ("active".equals(status) && (!"active".equals(rows.getString("account_status"))
+                            || version == null || version != rows.getLong("current_version"))) status = "revoked";
+                    else if ("active".equals(status) && (expires == null || !expires.toInstant().isAfter(Instant.now()))) status = "expired";
+                    String id = rows.getString("id");
+                    result.add(new LoginActivity(id, principal.tenantId(), rows.getString("user_id"), rows.getString("user_name"),
+                            rows.getString("email"), device, browser, rows.getString("ip_address"), "Not collected",
+                            rows.getTimestamp("login_at").toInstant(), rows.getTimestamp("last_activity_at").toInstant(),
+                            status, id.equals(principal.tokenId()) && "active".equals(status)));
+                }
+            }
+            return result;
+        });
+    }
+
+    public void revokeLoginActivity(Principal principal, String sessionId) {
+        db.tx(connection -> {
+            requireLoginActivityPermission(connection, principal, true);
+            if (sessionId == null || sessionId.equals(principal.tokenId())) {
+                throw ApiException.badRequest("The current session cannot be revoked from this page.");
+            }
+            String sql = "SELECT a.user_id, a.expires_at, u.role_id FROM login_activity a JOIN app_users u ON u.id = a.user_id "
+                    + "WHERE a.id = ? AND a.tenant_id = ? AND a.status = 'active' FOR UPDATE OF a";
+            try (PreparedStatement statement = Sql.prepare(connection, sql, sessionId, principal.tenantId());
+                 ResultSet rows = statement.executeQuery()) {
+                if (!rows.next() || !rows.getTimestamp("expires_at").toInstant().isAfter(Instant.now())) {
+                    throw ApiException.notFound("Active session not found.");
+                }
+                if (!principal.userId().equals(rows.getString("user_id"))
+                        && !access.canManageAccount(connection, principal, principal.tenantId(), rows.getString("role_id"))) {
+                    throw ApiException.forbidden("You cannot revoke this account's session.");
+                }
+                Sql.update(connection, "INSERT INTO revoked_tokens(token_id, user_id, expires_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+                        sessionId, rows.getString("user_id"), rows.getObject("expires_at"));
+                Sql.update(connection, "UPDATE login_activity SET status = 'revoked' WHERE id = ?", sessionId);
+            }
+            recordSecurityAudit(connection, principal, "Session revoked", "An administrator revoked a login session.");
+            return null;
+        });
+    }
+
+    public int revokeOtherLoginActivity(Principal principal) {
+        return db.tx(connection -> {
+            requireLoginActivityPermission(connection, principal, true);
+            String sql = "SELECT id, expires_at FROM login_activity WHERE tenant_id = ? AND user_id = ? AND id <> ? "
+                    + "AND status = 'active' AND expires_at > now() FOR UPDATE";
+            int count = 0;
+            try (PreparedStatement statement = Sql.prepare(connection, sql, principal.tenantId(), principal.userId(), principal.tokenId());
+                 ResultSet rows = statement.executeQuery()) {
+                while (rows.next()) {
+                    String id = rows.getString("id");
+                    Sql.update(connection, "INSERT INTO revoked_tokens(token_id, user_id, expires_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+                            id, principal.userId(), rows.getObject("expires_at"));
+                    Sql.update(connection, "UPDATE login_activity SET status = 'revoked' WHERE id = ?", id);
+                    count++;
+                }
+            }
+            if (count > 0) recordSecurityAudit(connection, principal, "Sessions revoked", "The user revoked other login sessions.");
+            return count;
         });
     }
 
