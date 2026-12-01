@@ -13,7 +13,7 @@ export function useFinancialSettings() {
   const invalidatePeriods = () => client.invalidateQueries({ queryKey: periodKey });
   const year = useQuery({ queryKey: tenantSettingsKeys.financialYear(tenantId ?? ''), queryFn: () => tenantSettingsService.getFinancialYear(requireTenant()), enabled: Boolean(tenantId) });
   const periods = useQuery({ queryKey: periodKey, queryFn: () => tenantSettingsService.getPeriods(requireTenant()), enabled: Boolean(tenantId) });
-  const saveYear = useMutation({ mutationFn: (values: FinancialYearValues) => tenantSettingsService.saveFinancialYear(requireTenant(), values), onSuccess: (value) => client.setQueryData(tenantSettingsKeys.financialYear(value.tenantId), value) });
+  const saveYear = useMutation({ mutationFn: (values: FinancialYearValues) => tenantSettingsService.saveFinancialYear(requireTenant(), values), onSuccess: (value) => { client.setQueryData(tenantSettingsKeys.financialYear(value.tenantId), value); void client.invalidateQueries({ queryKey: tenantSettingsKeys.periods(value.tenantId) }); } });
   const createPeriod = useMutation({ mutationFn: (values: AccountingPeriodValues) => tenantSettingsService.createPeriod(requireTenant(), values), onSuccess: invalidatePeriods });
   const changeStatus = useMutation({ mutationFn: ({ id, status }: { id: string; status: AccountingPeriodStatus }) => tenantSettingsService.changePeriodStatus(requireTenant(), id, status), onSuccess: invalidatePeriods });
   const unlockPeriod = useMutation({ mutationFn: ({ id, reason }: { id: string; reason: string }) => tenantSettingsService.unlockPeriod(requireTenant(), id, reason, { id: user?.id ?? 'unknown', name: user?.name ?? 'Unknown user' }), onSuccess: invalidatePeriods });

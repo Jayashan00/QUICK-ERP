@@ -3,7 +3,7 @@ import type { BaseEntity, EntityId } from '@/shared/types/common';
 export interface GeneralSettings {
   tenantId: EntityId;
   timezone: string;
-  dateFormat: string;
+  dateFormat: 'YYYY-MM-DD' | 'DD/MM/YYYY' | 'MM/DD/YYYY';
   timeFormat: '12h' | '24h';
   weekStartsOn: 'sunday' | 'monday';
   defaultLanguage: string;
@@ -32,7 +32,7 @@ export interface FinancialYearSettings {
   autoCreatePeriods: boolean;
 }
 
-export type AccountingPeriodStatus = 'open' | 'closed' | 'locked';
+export type AccountingPeriodStatus = 'draft' | 'open' | 'closed' | 'locked';
 export interface AccountingPeriod extends BaseEntity {
   tenantId: EntityId;
   name: string;
