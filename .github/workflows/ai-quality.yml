@@ -31,7 +31,7 @@ jobs:
         working-directory: backend
         env:
           QUICKERP_TEST_DB_URL: jdbc:postgresql://localhost:5432/quickerp_test?user=quickerp_test&password=test-only-password
-        run: bash ./mvnw -B clean package
+        run: mvn -B clean package
 
   frontend:
     runs-on: ubuntu-latest

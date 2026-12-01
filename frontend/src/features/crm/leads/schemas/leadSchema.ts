@@ -32,7 +32,9 @@ export const leadSchema = z.object({
   ),
   assignedTo: optionalString('Assigned user', 100),
   estimatedCurrency: optionalString('Estimated currency', 3).optional(),
-  estimatedValue: optionalNonNegativeNumber('Estimated value'),
+  estimatedValue: optionalNonNegativeNumber('Estimated value')
+    .or(z.literal(''))
+    .transform((value) => value === '' ? undefined : value),
   nextFollowUpAt: optionalTodayOrFutureDate('Next follow-up date'),
   notes: optionalString('Notes', 1000),
   lostReason: z.enum(
@@ -52,3 +54,4 @@ export const leadSchema = z.object({
 });
 
 export type LeadFormValues = z.infer<typeof leadSchema>;
+export type LeadFormInput = z.input<typeof leadSchema>;
