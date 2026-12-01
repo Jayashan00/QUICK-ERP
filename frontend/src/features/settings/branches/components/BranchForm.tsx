@@ -12,6 +12,7 @@ import { FormSection } from '@/shared/components/forms/FormSection';
 import type { Branch } from '@/core/branch/types/branch';
 import { branchSchema, type BranchFormValues } from '@/features/settings/branches/schemas/branchSchema';
 import { useUserOptions } from '@/features/settings/users/hooks/useUserOptions';
+import { useGeneralSettings } from '@/features/settings/finance/hooks/useTenantSettings';
 
 interface BranchFormProps {
   mode: 'create' | 'edit';
@@ -29,6 +30,7 @@ export function BranchForm({
   isLoading = false,
 }: BranchFormProps) {
   const { users, isLoading: areUsersLoading } = useUserOptions();
+  const { settings: generalSettings } = useGeneralSettings();
   const managerOptions = [
     { value: '', label: 'None / Select Manager' },
     ...users.map((user) => ({
@@ -55,6 +57,7 @@ export function BranchForm({
       state: initialData?.state || '',
       postalCode: initialData?.postalCode || '',
       country: initialData?.country || 'United States',
+      timezone: initialData?.timezone || '',
       managerId: initialData?.managerId || '',
       managerName: initialData?.managerName || '',
       isActive: initialData?.isActive ?? true,
@@ -165,6 +168,9 @@ export function BranchForm({
           description="Branch-specific communication lines."
         >
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {generalSettings?.enableBranchTimezones && <FormField label="Branch timezone" error={errors.timezone?.message}>
+              <TextInput disabled={isSubmitting || isLoading} placeholder={generalSettings.timezone} {...register('timezone')} />
+            </FormField>}
             <FormField
               label="Branch Phone"
               htmlFor="branch-phone"

@@ -12,6 +12,7 @@ export interface Branch extends BaseEntity {
   state?: string;
   postalCode?: string;
   country?: string;
+  timezone?: string;
   managerName?: string;
   managerId?: string;
   isActive: boolean;
