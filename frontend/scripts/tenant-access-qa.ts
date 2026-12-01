@@ -7,6 +7,7 @@ import { branchService, type CreateBranchInput } from '@/core/branch/branchServi
 import { registerList } from '@/core/persistence/stateRegistry';
 import { roleService } from '@/core/permissions/roleService';
 import { TENANT_PERMISSIONS } from '@/core/permissions';
+import { verifyMockPassword } from '@/core/auth/mocks/auth';
 
 let duplicateProbe: unknown[] = [];
 registerList('qa.duplicate-probe', () => duplicateProbe, (rows) => { duplicateProbe = rows; });
@@ -30,6 +31,7 @@ assert.equal(isPermissionEnabled('support.create', ['hr', 'settings']), true);
 assert.equal(isPermissionEnabled('unmapped.bypass', ['hr', 'settings']), false);
 assert.equal(isRoleAssignable(['sales.view', 'support.view'], ['hr', 'settings']), false);
 assert.equal(isRoleAssignable(['hr.employees.view', 'documents.view'], ['hr', 'settings']), true);
+assert.equal(isRoleAssignable([], ['hr', 'settings']), true);
 for (const permission of Object.values(TENANT_PERMISSIONS).flatMap((group) => Object.values(group))) {
   assert.equal(isPermissionEnabled(permission, TENANT_MODULES), true, `${permission} must map to an enabled tenant module or an explicit common permission group`);
 }
@@ -40,6 +42,7 @@ assert.equal(tenantA.usage.currentBranches, await branchService.getBranchCount('
 assert.equal(tenantA.usage.currentUsers, await userService.getUserCount('tenant-001'));
 const generatedRole = await roleService.createRole('tenant-001', { name: 'Quality Coordinator', description: 'QA role-code check', isActive: true });
 const duplicateGeneratedRole = await roleService.createRole('tenant-001', { name: 'Quality Coordinator', description: 'QA duplicate role-code check', isActive: true });
+assert.ok((await roleService.getAssignableRoles('tenant-001')).some((role) => role.id === generatedRole.id && role.permissions.length === 0));
 assert.equal(generatedRole.code, 'quality_coordinator');
 assert.equal(duplicateGeneratedRole.code, 'quality_coordinator_2');
 await roleService.savePermissions('tenant-001', generatedRole.id, [TENANT_PERMISSIONS.POS.VIEW]);
@@ -165,6 +168,16 @@ tenantEntitlementService.set('tenant-001', { ...tenantEntitlementService.get('te
 await assert.rejects(userService.createUser('tenant-001', { ...newUser, roleId: 'role-002', roleName: 'Sales Manager', email: 'invalid-role@acme.test' } as CreateUserInput), /modules enabled for this company/);
 tenantEntitlementService.set('tenant-001', { ...tenantEntitlementService.get('tenant-001')!, limits: { maxUsers: users.total, maxBranches: 99 }, usage: { currentUsers: users.total, currentBranches: 2 } });
 await assert.rejects(userService.createUser('tenant-001', { ...newUser, roleId: 'role-001', roleName: 'Administrator', email: 'limit-test@acme.test' } as CreateUserInput), /User limit reached/);
+
+tenantEntitlementService.set('tenant-001', { ...tenantEntitlementService.get('tenant-001')!, limits: { maxUsers: 99, maxBranches: 99 } });
+const onboarded = await userService.createUserWithAccess('tenant-001', { ...newUser, roleId: 'role-001', roleName: 'Administrator', email: 'onboard-test@acme.test' } as CreateUserInput);
+assert.equal(onboarded.user.email, 'onboard-test@acme.test');
+assert.equal(verifyMockPassword(onboarded.user.id, onboarded.temporaryPassword), true);
+await userService.deleteUser('tenant-001', onboarded.user.id);
+assert.equal(verifyMockPassword(onboarded.user.id, onboarded.temporaryPassword), false);
+const readded = await userService.createUserWithAccess('tenant-001', { ...newUser, roleId: 'role-001', roleName: 'Administrator', email: 'onboard-test@acme.test' } as CreateUserInput);
+assert.notEqual(readded.user.id, onboarded.user.id);
+await userService.deleteUser('tenant-001', readded.user.id);
 
 const branches = await branchService.getAllBranches('tenant-001');
 tenantEntitlementService.set('tenant-001', { ...tenantEntitlementService.get('tenant-001')!, limits: { maxUsers: 99, maxBranches: branches.length }, usage: { currentUsers: users.total, currentBranches: branches.length } });

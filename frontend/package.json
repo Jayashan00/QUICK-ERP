@@ -42,6 +42,7 @@
     "qa:api": "node scripts/run-api-qa.mjs",
     "qa:maintenance": "node scripts/run-maintenance-qa.mjs",
     "qa:all": "node scripts/run-all-qa.mjs",
+    "qa:general-settings": "node scripts/run-general-settings-qa.mjs",
     "seed:export": "node scripts/run-seed-export.mjs",
     "qa:backend": "node scripts/run-backend-e2e-qa.mjs",
     "qa:ai": "node scripts/run-ai-assistant-qa.mjs",

@@ -5,11 +5,25 @@ import { assertOpenAccountingPeriod, fiscalYearRange } from '../src/features/set
 import { tenantSettingsService } from '../src/features/settings/finance/services/tenantSettingsService';
 
 const generatedTenant = 'tenant-period-qa';
+assert.equal(await tenantSettingsService.getFinancialYear(generatedTenant), null);
+assert.deepEqual(await tenantSettingsService.getPeriods(generatedTenant), []);
+assert.deepEqual(await tenantSettingsService.getPeriods('another-new-company'), []);
+await assert.rejects(() => tenantSettingsService.createPeriod(generatedTenant, { name: 'Early period', startDate: '2026-04-01', endDate: '2026-04-30' }), /Configure the financial year/);
+assert.throws(() => assertOpenAccountingPeriod(generatedTenant, '2026-04-15'), /No accounting period/);
 await tenantSettingsService.saveFinancialYear(generatedTenant, { startMonth: 4, startDay: 1, endMonth: 3, endDay: 31, autoCreatePeriods: true });
 const generated = await tenantSettingsService.getPeriods(generatedTenant);
 assert.equal(generated.length, 12);
+assert(generated.every(row => row.status === 'draft'));
+await tenantSettingsService.saveFinancialYear(generatedTenant, { startMonth: 4, startDay: 1, endMonth: 3, endDay: 31, autoCreatePeriods: true });
+assert.equal((await tenantSettingsService.getPeriods(generatedTenant)).length, 12);
+await tenantSettingsService.saveFinancialYear(generatedTenant, { startMonth: 7, startDay: 1, endMonth: 6, endDay: 30, autoCreatePeriods: false });
+assert.equal((await tenantSettingsService.getPeriods(generatedTenant)).length, 12);
+await tenantSettingsService.saveFinancialYear(generatedTenant, { startMonth: 4, startDay: 1, endMonth: 3, endDay: 31, autoCreatePeriods: true });
+await assert.rejects(() => tenantSettingsService.saveFinancialYear(generatedTenant, { startMonth: 4, startDay: 15, endMonth: 3, endDay: 31, autoCreatePeriods: true }), /overlaps/);
+assert.equal((await tenantSettingsService.getPeriods(generatedTenant)).length, 12);
 assert.deepEqual(fiscalYearRange(generatedTenant, new Date(2026, 10, 9)), { startDate: '2026-04-01', endDate: '2027-03-31' });
 const april = generated.find(row => row.startDate === '2026-04-01')!;
+await tenantSettingsService.changePeriodStatus(generatedTenant, april.id, 'open');
 await tenantSettingsService.changePeriodStatus(generatedTenant, april.id, 'closed');
 assert.throws(() => assertOpenAccountingPeriod(generatedTenant, '2026-04-15'), /is closed/);
 assert.equal(tenantSettingsService.getPeriodCloseSnapshots(generatedTenant)[0]?.periodId, april.id);
@@ -17,11 +31,14 @@ assert.equal(tenantSettingsService.getPeriodCloseSnapshots(generatedTenant)[0]?.
 const tenantId = 'tenant-001';
 const actor = { id: 'period-qa', name: 'Period QA' };
 const scope = { tenantId, branchId: 'branch-001', permittedBranchIds: ['branch-001'] };
+await tenantSettingsService.saveFinancialYear(tenantId, { startMonth: 1, startDay: 1, endMonth: 12, endDay: 31, autoCreatePeriods: true });
 const periods = await tenantSettingsService.getPeriods(tenantId);
 const september = periods.find(row => row.startDate === '2026-09-01')!;
+await tenantSettingsService.changePeriodStatus(tenantId, september.id, 'open');
 await assert.rejects(() => tenantSettingsService.changePeriodStatus(tenantId, september.id, 'closed'), /journal\(s\) are not posted/);
 
 const yearEnd = periods.find(row => row.startDate === '2026-12-01')!;
+await tenantSettingsService.changePeriodStatus(tenantId, yearEnd.id, 'open');
 const journal = accountingService.saveJournal(scope, actor, { branchId: scope.branchId, date: '2026-12-31', reference: 'QA-YEAR-END-INCOME', notes: 'Year-end income', attachments: [], lines: [{ accountId: 'acct-1200', debit: 100, credit: 0 }, { accountId: 'acct-4000', debit: 0, credit: 100 }] });
 accountingService.changeJournalStatus(scope, actor, journal.id, 'pending_approval');
 accountingService.changeJournalStatus(scope, actor, journal.id, 'approved');

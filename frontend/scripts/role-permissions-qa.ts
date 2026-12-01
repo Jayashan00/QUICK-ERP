@@ -11,12 +11,16 @@ import {
   ROLE_PERMISSION_PRESETS,
 } from '../src/features/settings/roles/config/rolePermissionPresets';
 import { TENANT_MODULES } from '../src/core/tenant/tenantEntitlements';
+import { isPermissionInScope } from '../src/core/permissions/permissionScope';
 import { roleService } from '../src/core/permissions/roleService';
 import { permissionMatrixService } from '../src/features/settings/roles/services/permissionMatrixService';
 
 // 1. MATCH PERMISSIONS WITH SIDEBAR NAVIGATION
 console.log('Testing 1: Match Permissions with Sidebar Navigation...');
 const catalog = getSidebarCatalog(TENANT_MODULES);
+const outOfScopeCatalogPermissions = [...new Set(catalog.flatMap((section) => section.modules.flatMap((module) => module.allPermissions)))].filter((permission) => !isPermissionInScope(permission, 'tenant'));
+assert.deepEqual(outOfScopeCatalogPermissions, [], 'The permission screen must only offer tenant-scoped permissions');
+assert.deepEqual([...new Set(ROLE_PERMISSION_PRESETS.flatMap((preset) => preset.resolvePermissions(TENANT_MODULES)))].filter((permission) => !isPermissionInScope(permission, 'tenant')), [], 'Role presets must only assign tenant-scoped permissions');
 
 // Verify Section titles match sidebar navigation
 const sidebarSectionTitles = ERP_NAVIGATION_SECTIONS.map((s) => s.title).filter(Boolean);
@@ -266,6 +270,9 @@ await permissionMatrixService.saveRolePermissions('tenant-001', testRole.id, new
 
 const updatedRole = await roleService.getRoleById('tenant-001', testRole.id);
 assert.ok(updatedRole?.permissions.includes('quotation.create'), 'Permission changes must persist');
+await permissionMatrixService.saveRolePermissions('tenant-001', testRole.id, viewerPerms, TENANT_MODULES);
+const savedViewer = await roleService.getRoleById('tenant-001', testRole.id);
+assert.ok(savedViewer?.permissions.includes('suppliers.view'), 'Viewer preset must save its tenant supplier permission');
 
 // Clean up
 await roleService.deleteRole('tenant-001', testRole.id);
