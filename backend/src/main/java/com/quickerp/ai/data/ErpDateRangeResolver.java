@@ -37,9 +37,23 @@ public final class ErpDateRangeResolver {
         }
         return new Range(start, end, period, zone.getId());
     }
-    /** Reads the tenant's registered settings.general collection; UTC is explicit when it is absent. */
+    /** Reads tenant settings and an authorized selected branch; UTC is explicit when absent. */
     public ZoneId tenantZone(Db db, AccessContext scope) {
-        String configured = setting(db, scope, "settings.general").path("timezone").asText(null);
+        JsonNode general = setting(db, scope, "settings.general");
+        String configured = general.path("timezone").asText(null);
+        if (general.path("enableBranchTimezones").asBoolean(false)
+                && scope.branchId() != null && scope.allowedBranchIds().contains(scope.branchId())) {
+            String branchZone = db.snapshot(connection -> {
+                try (var statement = connection.prepareStatement("SELECT data FROM erp_records "
+                        + "WHERE tenant_id=? AND collection='core.branches' AND record_id=? AND NOT deleted")) {
+                    statement.setString(1, scope.tenantId()); statement.setString(2, scope.branchId());
+                    try (var rows = statement.executeQuery()) {
+                        return rows.next() ? new ObjectMapper().readTree(rows.getString(1)).path("timezone").asText(null) : null;
+                    }
+                } catch (Exception error) { throw new IllegalStateException("Unable to read branch timezone.", error); }
+            });
+            if (branchZone != null && !branchZone.isBlank()) configured = branchZone;
+        }
         if (configured == null || configured.isBlank()) return ZoneOffset.UTC;
         try { return ZoneId.of(configured); }
         catch (RuntimeException error) { throw new ApiException(422, "invalid_tenant_timezone", "The company timezone is invalid."); }
