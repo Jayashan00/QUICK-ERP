@@ -17,7 +17,7 @@ export function PipelineBoard({
   const opportunityById = new Map(opportunities.map((opportunity) => [opportunity.id, opportunity]));
 
   return (
-    <div className="flex w-full gap-4 overflow-x-auto pb-4 pt-1 items-start min-h-[550px]">
+    <div className="grid w-full grid-cols-1 items-start gap-4 pb-4 pt-1 md:grid-cols-2 xl:grid-cols-3">
       {OPPORTUNITY_STAGES.map((stage) => {
         const stageOpps = opportunities.filter((opp) => opp.stage === stage.value);
         return (

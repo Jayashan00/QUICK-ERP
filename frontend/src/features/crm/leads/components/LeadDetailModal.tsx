@@ -88,12 +88,12 @@ function DetailItem({
   value: ReactNode;
 }) {
   return (
-    <div>
-      <div className="mb-1 text-xs text-slate-500">
+    <div className="rounded-xl border border-slate-200/70 bg-white/90 px-3.5 py-2.5">
+      <div className="text-[11px] font-medium text-slate-500">
         {label}
       </div>
 
-      <div className="text-sm font-medium text-slate-900">
+      <div className="mt-0.5 truncate text-sm font-semibold text-slate-900">
         {value || "—"}
       </div>
     </div>
@@ -229,7 +229,7 @@ export function LeadDetailModal({
         isOpen={isOpen}
         onClose={handleClose}
         title="Lead Details"
-        maxWidth="760px"
+        maxWidth="880px"
         footer={
           <div className="flex w-full flex-wrap justify-end gap-2">
             <Button
@@ -257,150 +257,127 @@ export function LeadDetailModal({
             )}
 
             {canEdit && (
-              <Button variant="primary" onClick={handleEdit}>
+              <Button
+                variant="primary"
+                className="bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white shadow-sm hover:from-[#7c3aed] hover:to-[#5b21b6]"
+                onClick={handleEdit}
+              >
                 Edit Lead
               </Button>
             )}
           </div>
         }
       >
-        <div className="grid gap-6">
-          {/* Lead Header */}
-          <div>
-            <div className="flex items-start justify-between gap-4">
+        <div className="space-y-5">
+          {/* Lead Header Card */}
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-4">
+            <div className="flex items-center gap-3.5">
+              <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-[#7c3aed] text-base font-bold text-white shadow-sm">
+                {lead.firstName.charAt(0).toUpperCase()}
+              </span>
               <div>
-                <div className="text-lg font-semibold text-slate-900">
-                  {lead.firstName}{" "}
-                  {lead.lastName}
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-lg font-bold text-slate-900">
+                    {lead.firstName} {lead.lastName}
+                  </h2>
+                  <span className="rounded-lg bg-purple-100 px-2 py-0.5 font-mono text-xs font-semibold text-[#6d28d9]">
+                    {lead.code}
+                  </span>
                 </div>
-
-                <div className="mt-1 text-sm text-slate-600">
-                  {lead.company ||
-                    "Individual Lead"}
+                <div className="mt-0.5 text-sm text-slate-600">
+                  {lead.company || "Individual Lead"}
                 </div>
               </div>
-
-              <StatusBadge
-                status={lead.status}
-              />
             </div>
+
+            <StatusBadge status={lead.status} />
           </div>
 
-          {/* Lead Information */}
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-            <DetailItem
-              label="Lead Code"
-              value={lead.code}
-            />
-
-            <DetailItem
-              label="Source"
-              value={formatSource(
-                lead.source,
-              )}
-            />
-
-            <DetailItem
-              label="Email"
-              value={lead.email}
-            />
-
-            <DetailItem
-              label="Phone"
-              value={lead.phone}
-            />
-
-            <DetailItem
-              label="Estimated Value"
-              value={formatValue(
-                lead.estimatedValue,
-                resolveCrmValueCurrency(lead.estimatedCurrency),
-                formatWholeMoneyInCurrency,
-              )}
-            />
-
-            <DetailItem
-              label="Next Follow-up"
-              value={formatDate(
-                lead.nextFollowUpAt,
-              )}
-            />
-
-            <DetailItem
-              label="Assigned User"
-              value={getAssignedUserName(
-                lead.assignedTo,
-              )}
-            />
-          </div>
-
-          {lead.status === "converted" && (
-            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3">
-              <div className="text-sm font-semibold text-emerald-900">
-                Lead Converted
+          <div className="grid gap-5 md:grid-cols-12">
+            {/* Left: Lead Information & Notes */}
+            <div className="space-y-4 md:col-span-6">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <DetailItem
+                  label="Source"
+                  value={formatSource(lead.source)}
+                />
+                <DetailItem
+                  label="Estimated Value"
+                  value={formatValue(
+                    lead.estimatedValue,
+                    resolveCrmValueCurrency(lead.estimatedCurrency),
+                    formatWholeMoneyInCurrency,
+                  )}
+                />
+                <DetailItem
+                  label="Email"
+                  value={lead.email}
+                />
+                <DetailItem
+                  label="Phone"
+                  value={lead.phone}
+                />
+                <DetailItem
+                  label="Next Follow-up"
+                  value={formatDate(lead.nextFollowUpAt)}
+                />
+                <DetailItem
+                  label="Assigned User"
+                  value={getAssignedUserName(lead.assignedTo)}
+                />
               </div>
 
-              <div className="mt-1 text-xs text-emerald-800">
-                Customer: {convertedCustomer?.name || "Customer created"}
-              </div>
-
-              {lead.convertedAt && (
-                <div className="mt-1 text-xs text-emerald-800">
-                  Converted:{" "}
-                  {formatDateTime(
-                    lead.convertedAt,
+              {lead.status === "converted" && (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 px-4 py-3">
+                  <div className="text-sm font-semibold text-emerald-900">
+                    Lead Converted
+                  </div>
+                  <div className="mt-1 text-xs text-emerald-800">
+                    Customer: {convertedCustomer?.name || "Customer created"}
+                  </div>
+                  {lead.convertedAt && (
+                    <div className="mt-1 text-xs text-emerald-800">
+                      Converted: {formatDateTime(lead.convertedAt)}
+                    </div>
                   )}
                 </div>
               )}
-            </div>
-          )}
 
-          {lead.status === "lost" && (
-            <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3">
-              <div className="text-sm font-semibold text-rose-900">Lead Lost</div>
-              <div className="mt-1 text-xs text-rose-800">
-                Reason: {lead.lostReason?.replace(/_/g, " ") || "Not recorded"}
+              {lead.status === "lost" && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50/80 px-4 py-3">
+                  <div className="text-sm font-semibold text-rose-900">Lead Lost</div>
+                  <div className="mt-1 text-xs text-rose-800">
+                    Reason: {lead.lostReason?.replace(/_/g, " ") || "Not recorded"}
+                  </div>
+                  {lead.lostNote && <div className="mt-2 whitespace-pre-wrap text-xs text-rose-800">{lead.lostNote}</div>}
+                </div>
+              )}
+
+              <div>
+                <div className="mb-1.5 text-xs font-semibold text-slate-600">
+                  Notes
+                </div>
+                <div className="min-h-[76px] whitespace-pre-wrap rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 text-sm text-slate-700">
+                  {lead.notes || "No notes have been added."}
+                </div>
               </div>
-              {lead.lostNote && <div className="mt-2 whitespace-pre-wrap text-xs text-rose-800">{lead.lostNote}</div>}
-            </div>
-          )}
-
-          {/* Notes */}
-          <div>
-            <div className="mb-2 text-xs font-medium text-slate-500">
-              Notes
             </div>
 
-            <div className="min-h-[70px] whitespace-pre-wrap rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
-              {lead.notes ||
-                "No notes have been added."}
+            {/* Right: Activities & Follow-ups */}
+            <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4 md:col-span-6">
+              <LeadActivityTimeline
+                activities={activities}
+                isLoading={isLoading}
+                isError={isError}
+                onRetry={() => void refetch()}
+                isUpdating={isUpdating}
+                canManage={canManageActivities}
+                getAssignedUserName={getAssignedUserName}
+                onAdd={() => setIsActivityFormOpen(true)}
+                onComplete={handleCompleteActivity}
+                onDelete={(activity) => setDeletingActivity(activity)}
+              />
             </div>
-          </div>
-
-          {/* Activities */}
-          <div className="border-t border-slate-200 pt-5">
-            <LeadActivityTimeline
-              activities={activities}
-              isLoading={isLoading}
-              isError={isError}
-              onRetry={() => void refetch()}
-              isUpdating={isUpdating}
-              canManage={canManageActivities}
-              getAssignedUserName={getAssignedUserName}
-              onAdd={() =>
-                setIsActivityFormOpen(
-                  true,
-                )
-              }
-              onComplete={
-                handleCompleteActivity
-              }
-              onDelete={(activity) =>
-                setDeletingActivity(
-                  activity,
-                )
-              }
-            />
           </div>
         </div>
       </Modal>

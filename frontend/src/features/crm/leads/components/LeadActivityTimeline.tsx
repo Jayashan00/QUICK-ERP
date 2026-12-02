@@ -11,7 +11,6 @@ import {
 
 import { Button } from "@/shared/components/common/Button";
 import { formatDate as formatErpDate, formatDateTime } from '@/shared/utils/formatters';
-import { IconButton } from "@/shared/components/common/IconButton";
 import { ErrorState } from "@/shared/components/feedback/ErrorState";
 import { Skeleton } from "@/shared/components/feedback/Skeleton";
 
@@ -133,89 +132,96 @@ export function LeadActivityTimeline({
           recorded for this lead.
         </div>
       ) : (
-        <div className="grid gap-3">
-          {activities.map(
-            (activity) => (
-              <div key={activity.id} className="grid grid-cols-[36px_minmax(0,1fr)] gap-3 rounded-lg border border-slate-200 bg-white p-3 sm:grid-cols-[36px_minmax(0,1fr)_auto]">
-                <div className="flex size-9 items-center justify-center rounded-full bg-blue-50 text-blue-600">
-                  {getActivityIcon(
-                    activity.type,
-                  )}
-                </div>
-
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold text-slate-900">
+        <div className="space-y-3">
+          {activities.map((activity) => {
+            const isCompleted = activity.status === 'completed';
+            return (
+              <div
+                key={activity.id}
+                className="rounded-xl border border-slate-200/80 bg-white/95 p-3.5 shadow-2xs transition-colors hover:border-purple-200"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span
+                      className={`flex size-8 shrink-0 items-center justify-center rounded-xl ${
+                        isCompleted
+                          ? 'bg-emerald-100 text-emerald-700'
+                          : 'bg-purple-100 text-[#6d28d9]'
+                      }`}
+                    >
+                      {getActivityIcon(activity.type)}
+                    </span>
+                    <span className="truncate text-sm font-semibold text-slate-900">
                       {activity.subject}
                     </span>
-
-                    <span className="text-xs text-slate-500">
-                      {formatType(
-                        activity.type,
-                      )}
-                    </span>
-
-                    <span className="text-xs capitalize text-slate-600">
-                      {activity.status}
-                    </span>
-
-                    {activity.origin === "system" && (
-                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-slate-600">
-                        System
-                      </span>
-                    )}
                   </div>
-
-                  {activity.description && (
-                    <div className="mt-1.5 text-xs text-slate-600">
-                      {
-                        activity.description
-                      }
-                    </div>
-                  )}
-
-                  {activity.assignedTo && getAssignedUserName && (
-                    <div className="mt-1 text-xs text-slate-500">
-                      Assigned to {getAssignedUserName(activity.assignedTo)}
-                    </div>
-                  )}
-
-                  <div className="mt-2 text-xs text-slate-500">
-                    {formatDate(
-                      activity.scheduledAt ??
-                        activity.completedAt,
-                    )}
-                  </div>
-                </div>
-
-                <div className="col-start-2 flex items-start gap-1 sm:col-start-auto">
-                  {canManage && activity.status ===
-                    "planned" && (
-                    <IconButton
-                      type="button"
-                      label="Mark activity completed"
-                      disabled={isUpdating}
-                      onClick={() =>
-                        onComplete(
-                          activity,
-                        )
-                      }
-                      icon={<Check size={16} />}
-                    />
-                  )}
 
                   {canManage && (
-                    <IconButton
-                      type="button"
-                      label="Delete activity"
-                      onClick={() => onDelete(activity)}
-                      icon={<Trash2 size={16} />}
-                    />
+                    <div className="flex shrink-0 items-center gap-1">
+                      {activity.status === 'planned' && (
+                        <button
+                          type="button"
+                          title="Mark activity completed"
+                          aria-label="Mark activity completed"
+                          disabled={isUpdating}
+                          onClick={() => onComplete(activity)}
+                          className="flex size-7 items-center justify-center rounded-lg border border-slate-200/80 bg-white text-emerald-600 transition-colors hover:border-emerald-300 hover:bg-emerald-50 disabled:opacity-40"
+                        >
+                          <Check size={13} />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        title="Delete activity"
+                        aria-label="Delete activity"
+                        onClick={() => onDelete(activity)}
+                        className="flex size-7 items-center justify-center rounded-lg border border-slate-200/80 bg-white text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
                   )}
                 </div>
+
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                  <span className="rounded-md bg-purple-50 px-2 py-0.5 text-[11px] font-semibold text-[#6d28d9]">
+                    {formatType(activity.type)}
+                  </span>
+                  <span
+                    className={`rounded-md px-2 py-0.5 text-[11px] font-semibold capitalize ${
+                      isCompleted
+                        ? 'bg-emerald-100 text-emerald-700'
+                        : 'bg-amber-100 text-amber-800'
+                    }`}
+                  >
+                    {activity.status}
+                  </span>
+                  {activity.origin === 'system' && (
+                    <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                      System
+                    </span>
+                  )}
+                </div>
+
+                {activity.description && (
+                  <p className="mt-2 text-xs leading-relaxed text-slate-700">
+                    {activity.description}
+                  </p>
+                )}
+
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-[11px] font-medium text-slate-600">
+                  <span>
+                    {activity.assignedTo && getAssignedUserName
+                      ? `Assigned to ${getAssignedUserName(activity.assignedTo)}`
+                      : 'Unassigned'}
+                  </span>
+                  <span>
+                    {formatDate(activity.scheduledAt ?? activity.completedAt)}
+                  </span>
+                </div>
               </div>
-            ),
-          )}
+            );
+          })}
         </div>
       )}
     </div>

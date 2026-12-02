@@ -6,6 +6,7 @@ import {
   CircleCheck,
   Download,
   Plus,
+  RefreshCw,
   Target,
   UserCheck,
   UserPlus,
@@ -14,11 +15,13 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/shared/components/common/Button";
+import { Modal } from "@/shared/components/common/Modal";
 import { StatusBadge } from "@/shared/components/common/StatusBadge";
-import { StatCard } from "@/shared/components/cards/StatCard";
 import { ConfirmDialog } from "@/shared/components/feedback/ConfirmDialog";
 import { ErrorState } from "@/shared/components/feedback/ErrorState";
 import { Card } from "@/shared/components/common/Card";
+import { FormField } from "@/shared/components/forms/FormField";
+import { Select } from "@/shared/components/forms/Select";
 import { PageContainer } from "@/shared/components/layout/PageContainer";
 import { PageHeader } from "@/shared/components/layout/PageHeader";
 import { DataTable } from "@/shared/components/tables/DataTable";
@@ -152,6 +155,10 @@ export function LeadsPage() {
     setDeletingId,
   ] = useState<string | null>(null);
 
+  const [statusModalLead, setStatusModalLead] = useState<Lead | null>(null);
+  const [pendingStatus, setPendingStatus] = useState<LeadStatus>('new');
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+
   const closedCount =
     (summary?.byStatus.unqualified ?? 0) +
     (summary?.byStatus.lost ?? 0);
@@ -162,7 +169,7 @@ export function LeadsPage() {
       header: "Code",
       width: "120px",
       render: (lead) => (
-        <span className="font-semibold text-slate-900">
+        <span className="inline-flex rounded-lg bg-purple-50 px-2.5 py-1 font-mono text-xs font-semibold text-[#6d28d9]">
           {lead.code}
         </span>
       ),
@@ -172,15 +179,20 @@ export function LeadsPage() {
       header: "Lead",
       sortable: true,
       render: (lead) => (
-        <div>
-          <div className="font-semibold text-blue-600">
-            {lead.firstName}{" "}
-            {lead.lastName}
-          </div>
+        <div className="flex items-center gap-3">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#7c3aed] text-xs font-bold text-white shadow-2xs">
+            {lead.firstName.charAt(0).toUpperCase()}
+          </span>
+          <div>
+            <div className="font-semibold text-slate-900">
+              {lead.firstName}{" "}
+              {lead.lastName}
+            </div>
 
-          <div className="text-xs text-slate-500">
-            {lead.company ||
-              lead.email}
+            <div className="text-xs text-slate-500">
+              {lead.company ||
+                lead.email}
+            </div>
           </div>
         </div>
       ),
@@ -280,6 +292,7 @@ export function LeadsPage() {
             <Can permission={PERMISSIONS.LEADS.EXPORT}>
               <Button
                 variant="secondary"
+                className="rounded-xl border-white/80 bg-white/80 shadow-xs backdrop-blur-md hover:bg-white"
                 leftIcon={<Download size={16} />}
                 isLoading={isExporting}
                 onClick={() => void handleExport()}
@@ -289,7 +302,12 @@ export function LeadsPage() {
             </Can>
 
             <Can permission={PERMISSIONS.LEADS.CREATE}>
-              <Button variant="primary" leftIcon={<Plus size={16} />} onClick={openCreateModal}>
+              <Button
+                variant="primary"
+                className="rounded-xl bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white shadow-md shadow-purple-500/20 hover:from-[#7c3aed] hover:to-[#5b21b6]"
+                leftIcon={<Plus size={16} />}
+                onClick={openCreateModal}
+              >
                 Add Lead
               </Button>
             </Can>
@@ -298,47 +316,32 @@ export function LeadsPage() {
       />
 
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <StatCard
-          title="Total Leads"
-          value={summary?.total ?? 0}
-          icon={<Users size={20} />}
-          description="All prospective customers"
-        />
-
-        <StatCard
-          title="New"
-          value={summary?.byStatus.new ?? 0}
-          icon={<UserPlus size={20} />}
-          description="Awaiting first contact"
-        />
-
-        <StatCard
-          title="Contacted"
-          value={summary?.byStatus.contacted ?? 0}
-          icon={<Target size={20} />}
-          description="Follow-up in progress"
-        />
-
-        <StatCard
-          title="Qualified"
-          value={summary?.byStatus.qualified ?? 0}
-          icon={<UserCheck size={20} />}
-          description="Ready for sales process"
-        />
-
-        <StatCard
-          title="Converted"
-          value={summary?.byStatus.converted ?? 0}
-          icon={<CircleCheck size={20} />}
-          description="Converted into customers"
-        />
-
-        <StatCard
-          title="Closed"
-          value={closedCount}
-          icon={<UserX size={20} />}
-          description="Unqualified or lost leads"
-        />
+        {[
+          { title: 'Total Leads', value: summary?.total ?? 0, desc: 'All prospective customers', icon: Users, bg: 'bg-[#6d28d9]' },
+          { title: 'New', value: summary?.byStatus.new ?? 0, desc: 'Awaiting first contact', icon: UserPlus, bg: 'bg-[#7c3aed]' },
+          { title: 'Contacted', value: summary?.byStatus.contacted ?? 0, desc: 'Follow-up in progress', icon: Target, bg: 'bg-[#0284c7]' },
+          { title: 'Qualified', value: summary?.byStatus.qualified ?? 0, desc: 'Ready for sales process', icon: UserCheck, bg: 'bg-[#f97316]' },
+          { title: 'Converted', value: summary?.byStatus.converted ?? 0, desc: 'Converted into customers', icon: CircleCheck, bg: 'bg-[#00b85c]' },
+          { title: 'Closed', value: closedCount, desc: 'Unqualified or lost leads', icon: UserX, bg: 'bg-slate-600' },
+        ].map((item) => {
+          const Icon = item.icon;
+          return (
+            <div key={item.title} className="glass-card flex items-start gap-4 rounded-2xl p-5">
+              <div className={`flex size-12 shrink-0 items-center justify-center rounded-full text-white shadow-sm ${item.bg}`}>
+                <Icon size={22} aria-hidden="true" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                  {item.title}
+                </span>
+                <div className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
+                  {item.value}
+                </div>
+                <div className="mt-1.5 text-xs font-medium text-slate-600">{item.desc}</div>
+              </div>
+            </div>
+          );
+        })}
       </div>
 
       {isError ? (
@@ -372,14 +375,17 @@ export function LeadsPage() {
           setIsDetailOpen(true);
         }}
         rowActions={(lead) => {
-          const actions: DropdownItem[] = [{
-            key: "view",
-            label: "View Details",
+          const actions: DropdownItem[] = [];
+
+          if (canEdit && lead.status !== 'converted') actions.push({
+            key: "change-status",
+            label: "Change Status",
+            icon: <RefreshCw size={14} />,
             onClick: () => {
-              setSelectedLead(lead);
-              setIsDetailOpen(true);
+              setStatusModalLead(lead);
+              setPendingStatus(lead.status);
             },
-          }];
+          });
 
           if (canEdit) actions.push({
             key: "edit",
@@ -582,6 +588,70 @@ export function LeadsPage() {
           setDeletingId(null)
         }
       />}
+
+      <Modal
+        isOpen={Boolean(statusModalLead)}
+        title={statusModalLead ? `Change Status · ${statusModalLead.firstName} ${statusModalLead.lastName}` : 'Change Status'}
+        onClose={() => setStatusModalLead(null)}
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <Button variant="secondary" size="sm" onClick={() => setStatusModalLead(null)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              className="bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white hover:from-[#7c3aed] hover:to-[#5b21b6]"
+              isLoading={isUpdatingStatus}
+              onClick={async () => {
+                if (!statusModalLead) return;
+                setIsUpdatingStatus(true);
+                try {
+                  await updateLead(statusModalLead.id, {
+                    firstName: statusModalLead.firstName,
+                    lastName: statusModalLead.lastName,
+                    company: statusModalLead.company ?? '',
+                    email: statusModalLead.email,
+                    phone: statusModalLead.phone,
+                    source: statusModalLead.source,
+                    status: pendingStatus,
+                    assignedTo: statusModalLead.assignedTo ?? '',
+                    estimatedCurrency: resolveCrmValueCurrency(statusModalLead.estimatedCurrency),
+                    estimatedValue: statusModalLead.estimatedValue,
+                    nextFollowUpAt: statusModalLead.nextFollowUpAt ?? '',
+                    notes: statusModalLead.notes ?? '',
+                    lostReason: pendingStatus === 'lost' ? (statusModalLead.lostReason ?? 'other') : statusModalLead.lostReason,
+                    lostNote: statusModalLead.lostNote ?? '',
+                  });
+                  appToast.success('Lead status updated.');
+                  setStatusModalLead(null);
+                } catch (err) {
+                  appToast.error(getErrorMessage(err, 'Unable to update lead status.'));
+                } finally {
+                  setIsUpdatingStatus(false);
+                }
+              }}
+            >
+              Update Status
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <FormField label="Lead Status">
+            <Select
+              value={pendingStatus}
+              onChange={(event) => setPendingStatus(event.target.value as LeadStatus)}
+              options={[
+                { value: 'new', label: 'New' },
+                { value: 'contacted', label: 'Contacted' },
+                { value: 'qualified', label: 'Qualified' },
+                { value: 'unqualified', label: 'Unqualified' },
+                { value: 'lost', label: 'Lost' },
+              ]}
+            />
+          </FormField>
+        </div>
+      </Modal>
     </PageContainer>
   );
 }
