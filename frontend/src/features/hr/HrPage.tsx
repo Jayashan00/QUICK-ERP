@@ -1,6 +1,7 @@
 import { formatDateTime } from '@/shared/utils/formatters';
 import { ModuleDashboardPage } from '@/features/dashboard/components/ModuleDashboard';
 import { useState, type ReactNode } from 'react';
+import { Building2, Calculator, CheckCircle2, Download, Eye, FileSpreadsheet, FileText, Landmark, Mail, Pencil, Plus, Printer, Receipt, Users, Wallet } from 'lucide-react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/core/auth/auth-context';
@@ -33,9 +34,20 @@ import type { Employee } from './types/employee';
 
 const labels: Record<string, string> = { dashboard: 'HR dashboard', employees: 'Employees', profile: 'Employee profile', documents: 'Employee documents', shifts: 'Shifts', roster: 'Roster', attendance: 'Attendance', biometric: 'Biometric import', corrections: 'Attendance corrections', leave: 'Leave management', holidays: 'Holidays', overtime: 'Overtime', payitems: 'Allowances & deductions', revisions: 'Salary revisions', loans: 'Employee loans', payroll: 'Payroll', payslips: 'Payslips', audit: 'HR audit history' };
 type Row = { key: string; cells: ReactNode[] };
-function Table({ headers, rows, empty = 'No records for these filters.' }: { headers: string[]; rows: Row[]; empty?: string }) { const [searchParams, setSearchParams] = useSearchParams(); const recordId = searchParams.get('record'); const visibleRows = recordId ? rows.filter(row => row.key === recordId) : rows; return <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">{recordId && <Button variant="ghost" size="sm" onClick={() => { const next = new URLSearchParams(searchParams); next.delete('record'); setSearchParams(next); }}>Show all records</Button>}<table className="min-w-full divide-y divide-slate-200 text-left text-sm"><thead className="bg-slate-50"><tr>{headers.map((header) => <th key={header} scope="col" className="whitespace-nowrap px-4 py-3 font-semibold text-slate-700">{header}</th>)}</tr></thead><tbody className="divide-y divide-slate-100">{visibleRows.map((row) => <tr key={row.key}>{row.cells.map((cell, index) => <td key={index} className="whitespace-nowrap px-4 py-3 text-slate-700">{cell}</td>)}</tr>)}</tbody></table>{!visibleRows.length && <p className="p-8 text-center text-sm text-slate-500">{empty}</p>}</div>; }
-function Metric({ title, value }: { title: string; value: string }) { return <Card><p className="text-sm text-slate-500">{title}</p><p className="mt-2 text-2xl font-semibold text-slate-900">{value}</p></Card>; }
-function Status({ value }: { value: string }) { return <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-medium capitalize text-slate-700">{value.replace(/_/g, ' ')}</span>; }
+function Table({ headers, rows, empty = 'No records for these filters.' }: { headers: string[]; rows: Row[]; empty?: string }) { const [searchParams, setSearchParams] = useSearchParams(); const recordId = searchParams.get('record'); const visibleRows = recordId ? rows.filter(row => row.key === recordId) : rows; return <div className="glass-card overflow-hidden rounded-2xl"><div className="overflow-x-auto">{recordId && <Button variant="ghost" size="sm" onClick={() => { const next = new URLSearchParams(searchParams); next.delete('record'); setSearchParams(next); }}>Show all records</Button>}<table className="data-table"><thead><tr>{headers.map((header) => <th key={header} scope="col">{header}</th>)}</tr></thead><tbody>{visibleRows.map((row) => <tr key={row.key}>{row.cells.map((cell, index) => <td key={index}>{cell}</td>)}</tr>)}</tbody></table>{!visibleRows.length && <p className="p-8 text-center text-sm text-slate-500">{empty}</p>}</div></div>; }
+function Metric({ title, value }: { title: string; value: string }) { return <Card className="glass-card rounded-2xl p-5"><p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{title}</p><p className="mt-2 text-2xl font-bold text-slate-900">{value}</p></Card>; }
+function Status({ value }: { value: string }) {
+  const positive = ['active', 'approved', 'present', 'paid', 'valid'].includes(value);
+  return (
+    <span
+      className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${
+        positive ? 'bg-emerald-50 text-emerald-700' : 'bg-purple-50 text-[#6d28d9]'
+      }`}
+    >
+      {value.replace(/_/g, ' ')}
+    </span>
+  );
+}
 
 function HrPageWorkspace({ section }: { section: string }) {
   const { id: employeeId } = useParams();
@@ -58,6 +70,7 @@ function HrPageWorkspace({ section }: { section: string }) {
   const run = async (action: () => unknown | Promise<unknown>, success = 'Saved.') => { try { await action(); await refresh(); setModal(null); setConfirm(null); appToast.success(success); } catch (error) { appToast.error(error instanceof Error ? error.message : 'Unable to save HR record.'); } };
   const can = (permission: string) => hasPermission(permission);
   const workers = hrService.employees(scope, branchFilter || undefined).filter((row) => !departmentFilter || row.departmentId === departmentFilter);
+  const branchName = (id: string) => branches.find((b) => b.id === id)?.name ?? id;
   const workerName = (id: string) => { const row = hrService.employees(scope).find((item) => item.id === id); return row ? `${row.firstName} ${row.lastName}` : id; };
   const action = (title: string, operation: () => unknown) => setConfirm({ title, action: operation });
   const currentBranch = branchFilter || scope.branchId;
@@ -81,7 +94,89 @@ function HrPageWorkspace({ section }: { section: string }) {
   let body: ReactNode;
 
   if (section === 'employees') {
-    body = <><div className="mb-4 flex justify-end">{can(P.HR.EMPLOYEES_CREATE) && <Button onClick={() => { setEditing(undefined); setModal('employee'); }}>Add employee</Button>}</div><Table headers={['Code', 'Name', 'Role', 'Branch', 'Department', 'Designation', 'Status', 'Actions']} rows={workers.map((row) => ({ key: row.id, cells: [row.employeeCode, <Link className="font-medium text-blue-700" to={`/hr/employees/${row.id}`}>{row.firstName} {row.lastName}</Link>, row.roleName ?? 'Employee', row.branchId, row.departmentName, row.designationName, <Status value={row.status} />, can(P.HR.EMPLOYEES_EDIT) && !row.userId ? <Button variant="ghost" size="sm" onClick={() => { setEditing(row); setModal('employee'); }}>Edit</Button> : row.userId ? 'Managed in Team & Access' : '—'] }))} /></>;
+    const activeWorkers = workers.filter((w) => w.status === 'active').length;
+    const uniqueDepartments = new Set(workers.map((w) => w.departmentId).filter(Boolean)).size;
+    body = (
+      <div className="space-y-6">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+            <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#6d28d9] text-white shadow-sm">
+              <Users size={22} aria-hidden="true" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Total Employees</span>
+              <p className="mt-1 text-2xl font-bold text-slate-900">{workers.length}</p>
+              <p className="mt-1 text-xs text-slate-500">In selected scope</p>
+            </div>
+          </div>
+          <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+            <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#00b85c] text-white shadow-sm">
+              <CheckCircle2 size={22} aria-hidden="true" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Active</span>
+              <p className="mt-1 text-2xl font-bold text-slate-900">{activeWorkers}</p>
+              <p className="mt-1 text-xs text-slate-500">Currently employed</p>
+            </div>
+          </div>
+          <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+            <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#2563eb] text-white shadow-sm">
+              <Building2 size={22} aria-hidden="true" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Departments</span>
+              <p className="mt-1 text-2xl font-bold text-slate-900">{uniqueDepartments}</p>
+              <p className="mt-1 text-xs text-slate-500">Represented teams</p>
+            </div>
+          </div>
+        </div>
+        <div className="flex justify-end">
+          {can(P.HR.EMPLOYEES_CREATE) && (
+            <Button
+              variant="primary"
+              className="rounded-xl bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white shadow-md shadow-purple-500/20 hover:from-[#7c3aed] hover:to-[#5b21b6]"
+              leftIcon={<Plus size={16} />}
+              onClick={() => { setEditing(undefined); setModal('employee'); }}
+            >
+              Add employee
+            </Button>
+          )}
+        </div>
+        <Table
+          headers={['Code', 'Name', 'Role', 'Branch', 'Department', 'Designation', 'Status', 'Actions']}
+          rows={workers.map((row) => ({
+            key: row.id,
+            cells: [
+              <span className="inline-flex whitespace-nowrap rounded-lg bg-purple-50 px-2.5 py-0.5 font-mono text-xs font-semibold text-[#6d28d9]">{row.employeeCode}</span>,
+              <Link className="flex items-center gap-2.5 font-semibold text-slate-900 hover:text-[#6d28d9]" to={`/hr/employees/${row.id}`}>
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-[#7c3aed] text-[11px] font-bold text-white">
+                  {row.firstName.charAt(0).toUpperCase()}
+                </span>
+                <span>{row.firstName} {row.lastName}</span>
+              </Link>,
+              row.roleName ?? 'Employee',
+              branchName(row.branchId),
+              row.departmentName,
+              row.designationName,
+              <Status value={row.status} />,
+              can(P.HR.EMPLOYEES_EDIT) && !row.userId ? (
+                <button
+                  type="button"
+                  title="Edit employee"
+                  aria-label={`Edit ${row.firstName} ${row.lastName}`}
+                  className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:border-purple-200 hover:bg-purple-50 hover:text-[#6d28d9]"
+                  onClick={() => { setEditing(row); setModal('employee'); }}
+                >
+                  <Pencil size={14} />
+                </button>
+              ) : row.userId ? (
+                <span className="text-xs text-slate-500">Managed in Team &amp; Access</span>
+              ) : '—',
+            ],
+          }))}
+        />
+      </div>
+    );
   } else if (section === 'profile') {
     let worker: Employee | undefined; try { worker = hrService.employee(scope, employeeId ?? ''); } catch { /* unavailable */ }
     if (!worker) body = <ErrorState title="Employee unavailable" message="This employee is not in a permitted branch." />;
@@ -116,10 +211,135 @@ function HrPageWorkspace({ section }: { section: string }) {
   } else if (section === 'loans') {
     body = <><div className="mb-4 flex justify-end">{operation('loan', 'Request loan', P.HR.PAYROLL_EDIT)}</div><Table headers={['Employee', 'Type', 'Amount', 'Installments', 'Outstanding', 'Status', 'Actions']} rows={hrService.loans(scope, branchFilter || undefined).map((row) => ({ key: row.id, cells: [workerName(row.employeeId), row.type, formatMoney(row.amount), row.installments, formatMoney(row.outstanding), <Status value={row.status} />, row.status === 'pending' && can(P.HR.PAYROLL_APPROVE) ? <div className="flex gap-2"><Button size="sm" onClick={() => action('Approve loan', () => hrService.decideLoan(scope, actor, row.id, 'approved'))}>Approve</Button><Button size="sm" variant="secondary" onClick={() => action('Reject loan', () => hrService.decideLoan(scope, actor, row.id, 'rejected'))}>Reject</Button></div> : '—'] }))} /></>;
   } else if (section === 'payroll') {
-    body = <><div className="mb-4 flex justify-end">{operation('payroll', 'Prepare payroll', P.HR.PAYROLL_PROCESS)}</div><Table headers={['Period', 'Branch', 'Employees', 'Gross', 'Net', 'Status', 'Actions']} rows={hrService.payrolls(scope, branchFilter || undefined).map((row) => ({ key: row.id, cells: [row.period, row.branchId, row.lines.length, formatMoney(row.lines.reduce((sum, line) => sum + line.gross, 0)), formatMoney(row.lines.reduce((sum, line) => sum + line.net, 0)), <Status value={row.status} />, row.status === 'draft' && can(P.HR.PAYROLL_PROCESS) ? <Button size="sm" onClick={() => action('Submit payroll for review', () => hrService.changePayrollStatus(scope, actor, row.id, 'review'))}>Review</Button> : row.status === 'review' && can(P.HR.PAYROLL_APPROVE) ? <Button size="sm" onClick={() => action('Approve payroll', () => hrService.changePayrollStatus(scope, actor, row.id, 'approved'))}>Approve</Button> : '—'] }))} /><Card className="mt-4"><h2 className="font-semibold">Accounting handoff</h2><p className="mt-2 text-sm">{hrService.payrollHandoffs(scope).length} approved payroll batch(es) await accounting mapping. No journals are posted automatically.</p></Card></>;
-    body = <>{body}<Card className="mt-4"><h2 className="mb-3 font-semibold">Payroll input review</h2><p className="mb-3 text-sm text-slate-600">EPF and ETF use base pay plus allowances and commission. Overtime is excluded. Employee EPF (8%) reduces net pay; employer EPF (12%) and ETF (3%) are company costs.</p><Table headers={['Period', 'Employee', 'Base', 'Allowances', 'Overtime', 'Commission', 'EPF/ETF base', 'Employee EPF 8%', 'Employer EPF 12%', 'Employer ETF 3%', 'Other deductions', 'Loan recovery', 'Net']} rows={hrService.payrolls(scope, branchFilter || undefined).flatMap((batch) => batch.lines.map((line) => ({ key: `${batch.id}-${line.employeeId}`, cells: [batch.period, workerName(line.employeeId), formatMoney(line.base), formatMoney(line.allowance), formatMoney(line.overtime), formatMoney(line.commission), formatMoney(line.contributionBase), formatMoney(line.employeeEpf), formatMoney(line.employerEpf), formatMoney(line.employerEtf), formatMoney(line.deduction), formatMoney(line.loanRecovery), formatMoney(line.net)] })))} /></Card></>;
+    const payrolls = hrService.payrolls(scope, branchFilter || undefined);
+    const totalNetPay = payrolls.reduce((sum, batch) => sum + batch.lines.reduce((lineSum, line) => lineSum + line.net, 0), 0);
+    const handoffCount = hrService.payrollHandoffs(scope).length;
+    const inputReviewLines = payrolls.flatMap((batch) => batch.lines.map((line) => ({ batch, line })));
+    body = (
+      <>
+        <div className="mb-6 grid gap-4 sm:grid-cols-3">
+          <div className="glass-card flex items-center gap-4 rounded-2xl p-5">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#6d28d9] text-white shadow-sm">
+              <FileSpreadsheet className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Payroll Batches</p>
+              <p className="mt-0.5 text-2xl font-bold text-slate-900">{payrolls.length}</p>
+            </div>
+          </div>
+          <div className="glass-card flex items-center gap-4 rounded-2xl p-5">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#00b85c] text-white shadow-sm">
+              <Wallet className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Total Net Pay</p>
+              <p className="mt-0.5 text-2xl font-bold text-slate-900">{formatMoney(totalNetPay)}</p>
+            </div>
+          </div>
+          <div className="glass-card flex items-center gap-4 rounded-2xl p-5">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#2563eb] text-white shadow-sm">
+              <Landmark className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Approved Handoffs</p>
+              <p className="mt-0.5 text-2xl font-bold text-slate-900">{handoffCount}</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="mb-4 flex justify-end">{operation('payroll', 'Prepare payroll', P.HR.PAYROLL_PROCESS)}</div>
+
+        <Table
+          headers={['Period', 'Branch', 'Employees', 'Gross', 'Net', 'Status', 'Actions']}
+          rows={payrolls.map((row) => ({
+            key: row.id,
+            cells: [
+              <span className="inline-flex rounded-lg bg-[#f3e8ff] px-2.5 py-1 font-mono text-xs font-semibold text-[#6d28d9]">{row.period}</span>,
+              <span className="font-medium text-slate-800">{branchName(row.branchId)}</span>,
+              <span className="font-medium text-slate-700">{row.lines.length}</span>,
+              <span className="tabular-nums text-slate-700">{formatMoney(row.lines.reduce((sum, line) => sum + line.gross, 0))}</span>,
+              <span className="font-semibold tabular-nums text-slate-900">{formatMoney(row.lines.reduce((sum, line) => sum + line.net, 0))}</span>,
+              <Status value={row.status} />,
+              row.status === 'draft' && can(P.HR.PAYROLL_PROCESS) ? (
+                <Button size="sm" onClick={() => action('Submit payroll for review', () => hrService.changePayrollStatus(scope, actor, row.id, 'review'))}>Review</Button>
+              ) : row.status === 'review' && can(P.HR.PAYROLL_APPROVE) ? (
+                <Button size="sm" onClick={() => action('Approve payroll', () => hrService.changePayrollStatus(scope, actor, row.id, 'approved'))}>Approve</Button>
+              ) : (
+                '—'
+              ),
+            ],
+          }))}
+        />
+
+        <div className="glass-card mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl px-6 py-4">
+          <div className="flex items-center gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+              <Landmark className="h-4 w-4" />
+            </span>
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">Accounting handoff</h2>
+              <p className="text-sm text-slate-500">
+                <span className="font-semibold text-slate-800">{handoffCount}</span> approved payroll batch(es) await accounting mapping. No journals are posted automatically.
+              </p>
+            </div>
+          </div>
+          <span className="inline-flex rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
+            {handoffCount} pending mapping
+          </span>
+        </div>
+
+        <div className="glass-card mt-5 overflow-hidden rounded-2xl">
+          <div className="flex items-start gap-3 border-b border-slate-100 px-6 py-4">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#f3e8ff] text-[#6d28d9]">
+              <Calculator className="h-4 w-4" />
+            </span>
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">Payroll input review</h2>
+              <p className="mt-0.5 text-sm text-slate-500">
+                EPF and ETF use base pay plus allowances and commission. Overtime is excluded. Employee EPF (8%) reduces net pay; employer EPF (12%) and ETF (3%) are company costs.
+              </p>
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  {['Period', 'Employee', 'Base', 'Allowances', 'Overtime', 'Commission', 'EPF/ETF base', 'Employee EPF 8%', 'Employer EPF 12%', 'Employer ETF 3%', 'Other deductions', 'Loan recovery', 'Net'].map((header) => (
+                    <th key={header} scope="col" className="whitespace-nowrap">{header}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {inputReviewLines.map(({ batch, line }) => (
+                  <tr key={`${batch.id}-${line.employeeId}`}>
+                    <td className="whitespace-nowrap">
+                      <span className="inline-flex rounded-lg bg-[#f3e8ff] px-2.5 py-1 font-mono text-xs font-semibold text-[#6d28d9]">{batch.period}</span>
+                    </td>
+                    <td className="whitespace-nowrap font-semibold text-slate-900">{workerName(line.employeeId)}</td>
+                    <td className="whitespace-nowrap tabular-nums text-slate-700">{formatMoney(line.base)}</td>
+                    <td className="whitespace-nowrap tabular-nums text-slate-700">{formatMoney(line.allowance)}</td>
+                    <td className="whitespace-nowrap tabular-nums text-slate-700">{formatMoney(line.overtime)}</td>
+                    <td className="whitespace-nowrap tabular-nums text-slate-700">{formatMoney(line.commission)}</td>
+                    <td className="whitespace-nowrap tabular-nums text-slate-700">{formatMoney(line.contributionBase)}</td>
+                    <td className="whitespace-nowrap tabular-nums text-rose-600">{formatMoney(line.employeeEpf)}</td>
+                    <td className="whitespace-nowrap tabular-nums text-slate-700">{formatMoney(line.employerEpf)}</td>
+                    <td className="whitespace-nowrap tabular-nums text-slate-700">{formatMoney(line.employerEtf)}</td>
+                    <td className="whitespace-nowrap tabular-nums text-slate-700">{formatMoney(line.deduction)}</td>
+                    <td className="whitespace-nowrap tabular-nums text-slate-700">{formatMoney(line.loanRecovery)}</td>
+                    <td className="whitespace-nowrap font-semibold tabular-nums text-slate-900">{formatMoney(line.net)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {!inputReviewLines.length && <p className="p-8 text-center text-sm text-slate-500">No records for these filters.</p>}
+          </div>
+        </div>
+      </>
+    );
   } else if (section === 'payslips') {
     const rows = hrService.payslips(scope, branchFilter || undefined, departmentFilter || undefined);
+    const totalGross = rows.reduce((sum, row) => sum + row.gross, 0);
+    const totalNet = rows.reduce((sum, row) => sum + row.net, 0);
     const handleShareEmail = (slip: PayslipItem, worker?: Employee) => {
       try {
         const emp = worker || hrService.employees(scope).find((e) => e.id === slip.employeeId);
@@ -132,14 +352,45 @@ function HrPageWorkspace({ section }: { section: string }) {
     };
     body = (
       <>
+        <div className="mb-6 grid gap-4 sm:grid-cols-3">
+          <div className="glass-card flex items-center gap-4 rounded-2xl p-5">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#6d28d9] text-white shadow-sm">
+              <FileText className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Payslips Generated</p>
+              <p className="mt-0.5 text-2xl font-bold text-slate-900">{rows.length}</p>
+            </div>
+          </div>
+          <div className="glass-card flex items-center gap-4 rounded-2xl p-5">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#2563eb] text-white shadow-sm">
+              <Receipt className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Total Gross Pay</p>
+              <p className="mt-0.5 text-2xl font-bold text-slate-900">{formatMoney(totalGross)}</p>
+            </div>
+          </div>
+          <div className="glass-card flex items-center gap-4 rounded-2xl p-5">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#00b85c] text-white shadow-sm">
+              <Wallet className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Total Net Pay</p>
+              <p className="mt-0.5 text-2xl font-bold text-slate-900">{formatMoney(totalNet)}</p>
+            </div>
+          </div>
+        </div>
+
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-slate-500">
             Generated employee payslips with full salary, allowances, deductions, statutory contributions and net salary.
           </p>
           <div className="flex gap-2">
             {can(P.HR.PAYSLIPS_EXPORT) && (
               <Button
                 variant="secondary"
+                className="inline-flex items-center gap-1.5 rounded-xl border-slate-200 bg-white font-semibold text-slate-700 shadow-xs hover:border-[#c4b5fd] hover:text-[#6d28d9]"
                 onClick={() =>
                   downloadCsv(
                     'payslips.csv',
@@ -162,6 +413,7 @@ function HrPageWorkspace({ section }: { section: string }) {
                   )
                 }
               >
+                <Download className="h-4 w-4" />
                 Export CSV
               </Button>
             )}
@@ -183,33 +435,47 @@ function HrPageWorkspace({ section }: { section: string }) {
           ]}
           rows={rows.map((row) => {
             const worker = hrService.employees(scope).find((e) => e.id === row.employeeId);
+            const displayName = workerName(row.employeeId);
+            const initial = displayName.charAt(0).toUpperCase();
             return {
               key: row.id,
               cells: [
-                <div>
-                  <div className="font-medium text-slate-900">{workerName(row.employeeId)}</div>
-                  <div className="text-xs text-slate-500">{worker?.email || '—'}</div>
+                <div className="flex items-center gap-3 whitespace-nowrap">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#f3e8ff] text-xs font-bold text-[#6d28d9]">
+                    {initial}
+                  </div>
+                  <div>
+                    <div className="font-semibold text-slate-900">{displayName}</div>
+                    <div className="text-xs text-slate-500">{worker?.email || '—'}</div>
+                  </div>
                 </div>,
-                worker?.employeeCode ?? '—',
-                row.period,
-                formatMoney(row.base),
-                formatMoney(row.allowance),
-                <span className="font-medium text-slate-900">{formatMoney(row.gross)}</span>,
-                formatMoney(row.employeeEpf),
-                formatMoney(row.deduction + row.loanRecovery),
-                <span className="font-bold text-blue-700">{formatMoney(row.net)}</span>,
+                <span className="inline-flex whitespace-nowrap rounded-lg bg-[#f3e8ff] px-2.5 py-1 font-mono text-xs font-semibold text-[#6d28d9]">
+                  {worker?.employeeCode ?? '—'}
+                </span>,
+                <span className="inline-flex whitespace-nowrap rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-xs font-semibold text-slate-700">
+                  {row.period}
+                </span>,
+                <span className="whitespace-nowrap tabular-nums text-slate-700">{formatMoney(row.base)}</span>,
+                <span className="whitespace-nowrap tabular-nums text-slate-700">{formatMoney(row.allowance)}</span>,
+                <span className="whitespace-nowrap font-semibold tabular-nums text-slate-900">{formatMoney(row.gross)}</span>,
+                <span className="whitespace-nowrap tabular-nums text-rose-600">{formatMoney(row.employeeEpf)}</span>,
+                <span className="whitespace-nowrap tabular-nums text-slate-700">{formatMoney(row.deduction + row.loanRecovery)}</span>,
+                <span className="whitespace-nowrap font-bold tabular-nums text-[#6d28d9]">{formatMoney(row.net)}</span>,
                 <Status value={row.status} />,
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1 whitespace-nowrap">
                   <Button
                     size="sm"
                     variant="secondary"
+                    className="h-8 px-2.5"
                     onClick={() => setViewingPayslip(row)}
+                    title="View payslip"
                   >
-                    View
+                    <Eye className="h-3.5 w-3.5" />
                   </Button>
                   <Button
                     size="sm"
                     variant="secondary"
+                    className="h-8 px-2.5"
                     onClick={() =>
                       printPayslipHtml({
                         payslip: row,
@@ -219,16 +485,18 @@ function HrPageWorkspace({ section }: { section: string }) {
                         formatMoney,
                       })
                     }
+                    title="Print payslip"
                   >
-                    Print
+                    <Printer className="h-3.5 w-3.5" />
                   </Button>
                   <Button
                     size="sm"
                     variant="ghost"
+                    className="h-8 px-2.5 text-[#6d28d9] hover:bg-[#f3e8ff]"
                     onClick={() => handleShareEmail(row, worker)}
                     title={`Send payslip to ${worker?.email || 'employee'}`}
                   >
-                    Share
+                    <Mail className="h-3.5 w-3.5" />
                   </Button>
                 </div>,
               ],
@@ -253,7 +521,7 @@ function HrPageWorkspace({ section }: { section: string }) {
     body = <Card>HR view unavailable.</Card>;
   }
 
-  return <PageContainer><PageHeader title={labels[section] ?? 'HR Core'} description="Company HR records in permitted branches. Payroll uses Sri Lankan EPF and ETF rates." /><div className="mb-5 grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2"><label className="text-xs font-medium text-slate-600">Branch<Select className="mt-1" value={branchFilter} onChange={(event) => setBranchFilter(event.target.value)} options={[{ value: '', label: 'All permitted branches' }, ...branches.map((row) => ({ value: row.id, label: row.name }))]} /></label><label className="text-xs font-medium text-slate-600">Department<Select className="mt-1" value={departmentFilter} onChange={(event) => setDepartmentFilter(event.target.value)} options={[{ value: '', label: 'All departments' }, ...departments.map((row) => ({ value: row.id, label: row.name }))]} /></label></div>{query.isLoading || organization.isLoading ? <Card role="status">Loading HR data…</Card> : query.isError || organization.isError ? <ErrorState title="Unable to load HR data" message="Try again." onRetry={() => { void query.refetch(); void organization.refetch(); }} /> : body}{section === 'payroll' && <><PayrollCommissionPanel scope={scope} actor={actor} branchId={currentBranch} canPrepare={can(P.HR.PAYROLL_PROCESS)} canApprove={can(P.HR.PAYROLL_APPROVE)} money={formatMoney} /><PayrollAccountingPanel scope={scope} branchId={branchFilter || undefined} money={formatMoney} /></>}<Modal isOpen={Boolean(modal)} title={modal === 'employee' ? editing ? 'Edit employee' : 'Add employee' : `New ${modal ?? 'HR record'}`} onClose={() => setModal(null)} maxWidth="820px">{modal === 'employee' && <EmployeeForm initial={editing} branches={branches} departments={departments} designations={designations} employees={hrService.employees(scope)} onSave={saveEmployee} onCancel={() => setModal(null)} />}{modal && modal !== 'employee' && <OperationForm kind={modal} employees={modal === 'roster' ? workers.filter((row) => row.branchId === currentBranch) : workers} shifts={hrService.shifts(scope, currentBranch)} rosters={hrService.rosters(scope, currentBranch)} leaveTypes={hrService.leaveTypes(scope.tenantId)} attendance={hrService.attendance(scope, currentBranch)} onSave={(value) => saveOperation(modal, value)} onCancel={() => setModal(null)} />}</Modal><ConfirmDialog isOpen={Boolean(confirm)} title={confirm?.title ?? ''} message={`${confirm?.title ?? 'Confirm this action'}?`} onCancel={() => setConfirm(null)} onConfirm={() => { if (confirm) void run(confirm.action, 'HR status updated.'); }} /></PageContainer>;
+  return <PageContainer><PageHeader title={labels[section] ?? 'HR Core'} description="Company HR records in permitted branches. Payroll uses Sri Lankan EPF and ETF rates." /><div className="glass-card mb-6 grid gap-4 rounded-2xl p-4 sm:grid-cols-2"><label className="text-xs font-semibold uppercase tracking-wider text-slate-500">Branch<Select className="mt-1.5" value={branchFilter} onChange={(event) => setBranchFilter(event.target.value)} options={[{ value: '', label: 'All permitted branches' }, ...branches.map((row) => ({ value: row.id, label: row.name }))]} /></label><label className="text-xs font-semibold uppercase tracking-wider text-slate-500">Department<Select className="mt-1.5" value={departmentFilter} onChange={(event) => setDepartmentFilter(event.target.value)} options={[{ value: '', label: 'All departments' }, ...departments.map((row) => ({ value: row.id, label: row.name }))]} /></label></div>{query.isLoading || organization.isLoading ? <Card role="status">Loading HR data…</Card> : query.isError || organization.isError ? <ErrorState title="Unable to load HR data" message="Try again." onRetry={() => { void query.refetch(); void organization.refetch(); }} /> : body}{section === 'payroll' && <><PayrollCommissionPanel scope={scope} actor={actor} branchId={currentBranch} canPrepare={can(P.HR.PAYROLL_PROCESS)} canApprove={can(P.HR.PAYROLL_APPROVE)} money={formatMoney} /><PayrollAccountingPanel scope={scope} branchId={branchFilter || undefined} money={formatMoney} branchName={branchName} /></>}<Modal isOpen={Boolean(modal)} title={modal === 'employee' ? editing ? 'Edit employee' : 'Add employee' : `New ${modal ?? 'HR record'}`} onClose={() => setModal(null)} maxWidth="820px">{modal === 'employee' && <EmployeeForm initial={editing} branches={branches} departments={departments} designations={designations} employees={hrService.employees(scope)} onSave={saveEmployee} onCancel={() => setModal(null)} />}{modal && modal !== 'employee' && <OperationForm kind={modal} employees={modal === 'roster' ? workers.filter((row) => row.branchId === currentBranch) : workers} shifts={hrService.shifts(scope, currentBranch)} rosters={hrService.rosters(scope, currentBranch)} leaveTypes={hrService.leaveTypes(scope.tenantId)} attendance={hrService.attendance(scope, currentBranch)} onSave={(value) => saveOperation(modal, value)} onCancel={() => setModal(null)} />}</Modal><ConfirmDialog isOpen={Boolean(confirm)} title={confirm?.title ?? ''} message={`${confirm?.title ?? 'Confirm this action'}?`} onCancel={() => setConfirm(null)} onConfirm={() => { if (confirm) void run(confirm.action, 'HR status updated.'); }} /></PageContainer>;
 }
 
 export function HrPage(props: { section: string }) {

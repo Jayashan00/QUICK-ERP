@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { Banknote, Briefcase, Info, ShieldAlert, User } from 'lucide-react';
 import { Button } from '@/shared/components/common/Button';
 import { FormField } from '@/shared/components/forms/FormField';
 import { TextInput } from '@/shared/components/forms/TextInput';
@@ -14,11 +15,11 @@ import type { Designation } from '@/features/settings/organization/types/designa
 import { useTenantCurrency } from '@/features/settings/finance/currency';
 
 const required = z.string().trim().min(1, 'This field is required. Please enter a valid value to continue.');
-const employeeSchema = z.object({
+const employeeSchema = (accountManaged: boolean) => z.object({
   firstName: z.string().trim().min(1, 'First name is required. Please enter the employee first name.'),
   lastName: z.string().trim().min(1, 'Last name is required. Please enter the employee last name.'),
   email: z.string().trim().min(1, 'Email is required. Please enter an email address.').email('Please enter a valid email address in the format name@company.com.'),
-  phone: z.string()
+  phone: accountManaged ? z.string() : z.string()
     .trim()
     .min(1, 'Phone number is required. Please enter a valid phone number.')
     .refine((value) => !/[a-zA-Z]/.test(value), 'Phone number cannot contain letters or alphanumeric characters. Please enter a valid phone number.')
@@ -28,8 +29,8 @@ const employeeSchema = z.object({
     }, 'Please enter a valid phone number with at least 7 digits (e.g., +1 555-123-4567).')
     .refine((value) => /^[+]?[\d\s\-().]+$/.test(value), 'Phone number contains invalid characters.'),
   branchId: z.string().min(1, 'Branch is required. Please select a branch from the dropdown.'),
-  departmentId: z.string().min(1, 'Department is required. Please select a department from the dropdown.'),
-  designationId: z.string().min(1, 'Designation is required. Please select a designation from the dropdown.'),
+  departmentId: accountManaged ? z.string() : z.string().min(1, 'Department is required. Please select a department from the dropdown.'),
+  designationId: accountManaged ? z.string() : z.string().min(1, 'Designation is required. Please select a designation from the dropdown.'),
   employmentType: z.enum(['full_time', 'part_time', 'contract', 'intern'], { error: 'Please select an employment type.' }),
   status: z.enum(['active', 'on_leave', 'terminated', 'resigned'], { error: 'Please select an employee status.' }),
   dateOfJoining: z.iso.date('Please enter a valid joining date in YYYY-MM-DD format.'),
@@ -41,18 +42,141 @@ const employeeSchema = z.object({
   emergencyContactPhone: z.string().refine((value) => !value.trim() || (!/[a-zA-Z]/.test(value) && value.replace(/\D/g, '').length >= 7), 'Emergency phone cannot contain letters and must have at least 7 digits.'),
   notes: z.string(),
 }).refine((value) => !value.exitDate || value.exitDate >= value.dateOfJoining, { path: ['exitDate'], message: 'Exit date must follow joining date. Please select an exit date on or after the joining date.' });
-export type EmployeeValues = z.infer<typeof employeeSchema>;
+export type EmployeeValues = z.infer<ReturnType<typeof employeeSchema>>;
 const defaultEmployee: EmployeeValues = { firstName: '', lastName: '', email: '', phone: '', branchId: '', departmentId: '', designationId: '', employmentType: 'full_time', status: 'active', dateOfJoining: new Date().toISOString().slice(0, 10), exitDate: '', salary: '0', currency: 'USD', address: '', emergencyContactName: '', emergencyContactPhone: '', notes: '' };
 
 export function EmployeeForm({ initial, branches, departments, designations, onSave, onCancel }: { initial?: Employee; branches: { id: string; name: string }[]; departments: Department[]; designations: Designation[]; employees?: Employee[]; onSave: (value: EmployeeValues) => Promise<void>; onCancel: () => void }) {
   const { currencyCode } = useTenantCurrency();
   const tenantCurrency = currencyCode ?? 'LKR';
-  const { register, watch, handleSubmit, formState: { errors, isSubmitting } } = useForm<EmployeeValues>({ resolver: zodResolver(employeeSchema), defaultValues: initial ? { ...defaultEmployee, ...initial, currency: tenantCurrency, status: ['active', 'on_leave', 'terminated', 'resigned'].includes(initial.status) ? initial.status as EmployeeValues['status'] : 'active', salary: String(initial.salary), exitDate: initial.exitDate ?? '', address: initial.address ?? '', emergencyContactName: initial.emergencyContactName ?? '', emergencyContactPhone: initial.emergencyContactPhone ?? '', notes: initial.notes ?? '' } : { ...defaultEmployee, currency: tenantCurrency } });
   const isAccountManaged = Boolean(initial?.userId);
+  const { register, watch, handleSubmit, formState: { errors, isSubmitting } } = useForm<EmployeeValues>({ resolver: zodResolver(employeeSchema(isAccountManaged)), defaultValues: initial ? { ...defaultEmployee, ...initial, currency: tenantCurrency, status: ['active', 'on_leave', 'terminated', 'resigned'].includes(initial.status) ? initial.status as EmployeeValues['status'] : 'active', salary: String(initial.salary), exitDate: initial.exitDate ?? '', address: initial.address ?? '', emergencyContactName: initial.emergencyContactName ?? '', emergencyContactPhone: initial.emergencyContactPhone ?? '', notes: initial.notes ?? '' } : { ...defaultEmployee, currency: tenantCurrency } });
   const departmentId = watch('departmentId');
-  const select = (name: keyof EmployeeValues, label: string, options: { value: string; label: string }[], accountManaged = false) => <FormField label={label} required error={errors[name]?.message}>{isAccountManaged && accountManaged ? <><input type="hidden" {...register(name)} /><Select value={watch(name)} disabled options={[{ value: '', label: `Select ${label.toLowerCase()}` }, ...options]} /></> : <Select {...register(name)} options={[{ value: '', label: `Select ${label.toLowerCase()}` }, ...options]} />}</FormField>;
-  const input = (name: keyof EmployeeValues, label: string, type = 'text', accountManaged = false) => <FormField label={label} required={['firstName', 'lastName', 'email', 'phone', 'dateOfJoining', 'salary'].includes(name)} error={errors[name]?.message}>{type === 'date' ? <DatePicker {...register(name)} /> : <TextInput type={type} {...register(name)} readOnly={name === 'currency' || (isAccountManaged && accountManaged)} />}</FormField>;
-  return <form className="space-y-5" onSubmit={handleSubmit(onSave)}>{isAccountManaged && <p className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800">Account identity and assignment fields are managed in Team &amp; Access. HR details, including base salary, can be updated here.</p>}<div className="grid gap-4 sm:grid-cols-2">{input('firstName', 'First name', 'text', true)}{input('lastName', 'Last name', 'text', true)}{input('email', 'Email', 'email', true)}{input('phone', 'Phone', 'text', true)}{select('branchId', 'Branch', branches.map((row) => ({ value: row.id, label: row.name })), true)}{select('departmentId', 'Department', departments.filter((row) => row.status === 'active').map((row) => ({ value: row.id, label: row.name })), true)}{select('designationId', 'Designation', designations.filter((row) => row.departmentId === departmentId && row.status === 'active').map((row) => ({ value: row.id, label: row.name })), true)}{select('employmentType', 'Employment type', ['full_time', 'part_time', 'contract', 'intern'].map((value) => ({ value, label: value.replace('_', ' ') })))}{select('status', 'Status', ['active', 'on_leave', 'terminated', 'resigned'].map((value) => ({ value, label: value.replace('_', ' ') })))}{input('dateOfJoining', 'Joining date', 'date')}{input('exitDate', 'Exit date', 'date')}{input('salary', 'Base salary', 'number')}{input('currency', 'Currency')}{input('address', 'Address')}{input('emergencyContactName', 'Emergency contact')}{input('emergencyContactPhone', 'Emergency phone')}</div>{input('notes', 'Notes')}<div className="flex justify-end gap-2"><Button type="button" variant="secondary" onClick={onCancel}>Cancel</Button><Button type="submit" isLoading={isSubmitting}>{isAccountManaged ? 'Save HR details' : 'Save employee'}</Button></div></form>;
+  const select = (name: keyof EmployeeValues, label: string, options: { value: string; label: string }[], accountManaged = false) => (
+    <FormField label={label} required error={errors[name]?.message}>
+      {isAccountManaged && accountManaged ? (
+        <>
+          <input type="hidden" {...register(name)} />
+          <Select value={watch(name)} disabled options={[{ value: '', label: `Select ${label.toLowerCase()}` }, ...options]} />
+        </>
+      ) : (
+        <Select {...register(name)} options={[{ value: '', label: `Select ${label.toLowerCase()}` }, ...options]} />
+      )}
+    </FormField>
+  );
+  const input = (name: keyof EmployeeValues, label: string, type = 'text', accountManaged = false) => (
+    <FormField label={label} required={['firstName', 'lastName', 'email', 'phone', 'dateOfJoining', 'salary'].includes(name)} error={errors[name]?.message}>
+      {type === 'date' ? (
+        <DatePicker {...register(name)} />
+      ) : (
+        <TextInput
+          type={type}
+          {...register(name)}
+          readOnly={name === 'currency' || (isAccountManaged && accountManaged)}
+          className={name === 'currency' ? 'bg-slate-100/80 font-semibold text-slate-700' : undefined}
+        />
+      )}
+    </FormField>
+  );
+  const formatOptionLabel = (value: string) => value.charAt(0).toUpperCase() + value.slice(1).replace('_', ' ');
+
+  return (
+    <form className="space-y-5" onSubmit={handleSubmit(onSave)}>
+      {isAccountManaged && (
+        <div className="flex items-start gap-2.5 rounded-xl border border-blue-200/80 bg-blue-50/80 px-3.5 py-2.5 text-sm text-blue-800">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
+          <p>Account identity and assignment fields are managed in Team &amp; Access. HR details, including base salary, can be updated here.</p>
+        </div>
+      )}
+
+      <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4">
+        <div className="mb-3.5 flex items-center gap-2">
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#f3e8ff] text-[#6d28d9]">
+            <User className="h-4 w-4" />
+          </span>
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900">Personal &amp; Contact</h3>
+            <p className="text-xs text-slate-500">Identity and primary contact details</p>
+          </div>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {input('firstName', 'First name', 'text', true)}
+          {input('lastName', 'Last name', 'text', true)}
+          {input('email', 'Email', 'email', true)}
+          {input('phone', 'Phone', 'text', true)}
+          <div className="sm:col-span-2">
+            {input('address', 'Address')}
+          </div>
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4">
+        <div className="mb-3.5 flex items-center gap-2">
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
+            <Briefcase className="h-4 w-4" />
+          </span>
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900">Employment &amp; Assignment</h3>
+            <p className="text-xs text-slate-500">Branch placement, role, and tenure dates</p>
+          </div>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {select('branchId', 'Branch', branches.map((row) => ({ value: row.id, label: row.name })), true)}
+          {select('departmentId', 'Department', departments.filter((row) => row.status === 'active').map((row) => ({ value: row.id, label: row.name })), true)}
+          {select('designationId', 'Designation', designations.filter((row) => row.departmentId === departmentId && row.status === 'active').map((row) => ({ value: row.id, label: row.name })), true)}
+          {select('employmentType', 'Employment type', ['full_time', 'part_time', 'contract', 'intern'].map((value) => ({ value, label: formatOptionLabel(value) })))}
+          {select('status', 'Status', ['active', 'on_leave', 'terminated', 'resigned'].map((value) => ({ value, label: formatOptionLabel(value) })))}
+          {input('dateOfJoining', 'Joining date', 'date')}
+          {input('exitDate', 'Exit date', 'date')}
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4">
+        <div className="mb-3.5 flex items-center gap-2">
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+            <Banknote className="h-4 w-4" />
+          </span>
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900">Compensation</h3>
+            <p className="text-xs text-slate-500">Monthly base salary and payroll currency</p>
+          </div>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {input('salary', 'Base salary', 'number')}
+          {input('currency', 'Currency')}
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4">
+        <div className="mb-3.5 flex items-center gap-2">
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
+            <ShieldAlert className="h-4 w-4" />
+          </span>
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900">Emergency Contact &amp; Notes</h3>
+            <p className="text-xs text-slate-500">Optional emergency contact and internal remarks</p>
+          </div>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {input('emergencyContactName', 'Emergency contact')}
+          {input('emergencyContactPhone', 'Emergency phone')}
+          <div className="sm:col-span-2">
+            {input('notes', 'Notes')}
+          </div>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-end gap-2.5 border-t border-slate-200/80 pt-4">
+        <Button type="button" variant="secondary" onClick={onCancel}>Cancel</Button>
+        <Button
+          type="submit"
+          isLoading={isSubmitting}
+          className="bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white shadow-sm hover:from-[#7c3aed] hover:to-[#5b21b6]"
+        >
+          {isAccountManaged ? 'Save HR details' : 'Save employee'}
+        </Button>
+      </div>
+    </form>
+  );
 }
 
 export type OperationKind = 'shift' | 'roster' | 'attendance' | 'correction' | 'leave' | 'holiday' | 'overtime' | 'payitem' | 'revision' | 'loan' | 'payroll';

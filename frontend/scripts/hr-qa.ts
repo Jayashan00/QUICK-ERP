@@ -6,7 +6,7 @@ import { TENANT_PERMISSIONS } from '../src/core/permissions/tenantPermissionCons
 import { hasPermission } from '../src/core/permissions/permissionUtils';
 import { salesService } from '../src/features/sales/services/salesService';
 import { generatePayslipHtml } from '../src/features/hr/components/PayslipDocumentModal';
-import '../src/core/auth/userService';
+import { userService } from '../src/core/auth/userService';
 
 const scope: HrScope = { tenantId: 'tenant-001', branchId: 'branch-001', permittedBranchIds: ['branch-001'] };
 const other: HrScope = { tenantId: 'tenant-other', branchId: 'branch-001', permittedBranchIds: ['branch-001'] };
@@ -15,6 +15,19 @@ assert.equal(hasPermission([TENANT_PERMISSIONS.HR.PAYROLL_VIEW], TENANT_PERMISSI
 assert.equal(hrService.employees(other).length, 0);
 assert.ok(hrService.employees(scope).length > 0);
 assert.equal(hrService.employees(scope).some((row) => /\badmin(?:istrator)?\b/i.test(row.roleName ?? '')), false);
+const unassignedTeamMember = hrService.employees(scope).find((row) => row.userId === 'usr-010');
+assert.ok(unassignedTeamMember);
+assert.equal(unassignedTeamMember.departmentId, '');
+const savedUnassignedTeamMember = await hrService.saveEmployee(scope, actor, { ...unassignedTeamMember, departmentId: 'dept-001', designationId: 'des-005', salary: 45000 });
+assert.equal(savedUnassignedTeamMember.salary, 45000);
+assert.equal(savedUnassignedTeamMember.departmentId, '');
+await userService.updateUser(scope.tenantId, 'usr-010', { departmentId: 'dept-002', designationId: 'des-003' });
+const assignedTeamMember = hrService.employee(scope, savedUnassignedTeamMember.id);
+assert.equal(assignedTeamMember.departmentName, 'Sales & Business Development');
+assert.equal(assignedTeamMember.designationName, 'Sales Executive');
+assert.equal(assignedTeamMember.salary, 45000);
+assert.equal(hrService.employees(scope).filter((row) => row.userId === 'usr-010').length, 1);
+await assert.rejects(() => userService.updateUser(scope.tenantId, 'usr-010', { departmentId: 'dept-001', designationId: 'des-003' }), /valid department/);
 const linkedManager = hrService.employees(scope).find((row) => row.userId === 'usr-002');
 assert.equal(linkedManager?.roleName, 'Sales Manager');
 assert.match(linkedManager?.employeeCode ?? '', /^EMP-\d{4}$/);
@@ -26,6 +39,7 @@ const linkedManagerWithSalary = await hrService.saveEmployee(scope, actor, {
   salary: 125000,
 });
 assert.equal(linkedManagerWithSalary.salary, 125000);
+assert.equal(linkedManagerWithSalary.departmentId, linkedManager.departmentId);
 assert.equal(linkedManagerWithSalary.userId, 'usr-002');
 assert.equal(hrService.employee(scope, linkedManager.id).salary, 125000);
 assert.equal(hrService.employees(scope).filter((row) => row.userId === 'usr-002').length, 1);
