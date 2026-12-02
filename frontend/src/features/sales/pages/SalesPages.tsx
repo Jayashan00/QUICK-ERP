@@ -2,8 +2,16 @@ import { formatDate, formatDateTime } from '@/shared/utils/formatters';
 import { ModuleDashboardPage } from "@/features/dashboard/components/ModuleDashboard";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
+  Activity,
+  CheckCircle2,
+  Clock,
+  DollarSign,
   Download,
+  FileText,
+  History,
+  Package,
   Plus,
+  Printer,
 } from "lucide-react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
@@ -323,20 +331,37 @@ function SalesDetail({
       {row && kind === "invoices" ? (
         <InvoicePdfPreview invoice={row} />
       ) : row && (
-        <div className="space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="text-sm text-slate-500">
-              Created by {row.createdByName} ·{" "}
-              {formatDateTime(row.createdAt)}
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 px-4 py-3">
+            <div className="flex flex-wrap items-center gap-2.5 text-sm text-slate-600">
+              <span className="inline-flex rounded-lg bg-purple-50 px-2.5 py-0.5 font-mono text-xs font-semibold text-[#6d28d9]">
+                {row.referenceNumber}
+              </span>
+              <span>
+                Created by <strong className="font-semibold text-slate-900">{row.createdByName}</strong> ·{" "}
+                {formatDateTime(row.createdAt)}
+              </span>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <StatusBadge status={row.status} />
               {canPrint && (
                 <>
-                  <Button size="sm" variant="secondary" onClick={() => void viewPdf()}>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="rounded-xl border-slate-200 bg-white shadow-2xs hover:bg-purple-50 hover:text-[#6d28d9]"
+                    leftIcon={<FileText size={14} />}
+                    onClick={() => void viewPdf()}
+                  >
                     View PDF
                   </Button>
-                  <Button size="sm" variant="secondary" onClick={() => void print()}>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="rounded-xl border-slate-200 bg-white shadow-2xs hover:bg-purple-50 hover:text-[#6d28d9]"
+                    leftIcon={<Printer size={14} />}
+                    onClick={() => void print()}
+                  >
                     Print
                   </Button>
                 </>
@@ -344,7 +369,7 @@ function SalesDetail({
             </div>
           </div>
           {kind === "orders" && row.status === "returned_to_sales" && (row as SalesOrder).fulfilmentReturn && (
-            <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
+            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
               <h3 className="text-sm font-semibold text-amber-900">Inventory returned this order to Sales</h3>
               <p className="mt-2 whitespace-pre-wrap text-sm text-amber-900">
                 {(row as SalesOrder).fulfilmentReturn!.reason}
@@ -355,40 +380,48 @@ function SalesDetail({
               </p>
             </div>
           )}
-          <div className="overflow-x-auto rounded-lg border border-slate-200">
-            <table className="min-w-full divide-y divide-slate-200 text-sm">
-              <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
-                <tr>
-                  <th className="px-3 py-2">Item</th>
-                  <th className="px-3 py-2 text-right">Quantity</th>
-                  <th className="px-3 py-2 text-right">Value</th>
-                  <th className="px-3 py-2">Tracking</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {row.items.map((item, index) => (
-                  <tr key={`${item.productId}-${index}`}>
-                    <td className="px-3 py-2 font-medium">
-                      {products.data?.find(
-                        (product) => product.id === item.productId,
-                      )?.name ?? item.productId}
-                    </td>
-                    <td className="px-3 py-2 text-right">
-                      {item.quantity ?? item.deliveredQuantity ?? 0}
-                    </td>
-                    <td className="px-3 py-2 text-right">
-                      {item.total?.toFixed(2) ?? "—"}
-                    </td>
-                    <td className="px-3 py-2">
-                      {item.batchReference ??
-                        item.serialReferences?.join(", ") ??
-                        "—"}
-                    </td>
+          <section className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 sm:p-5">
+            <div className="mb-3 flex items-center gap-2.5">
+              <span className="flex size-8 items-center justify-center rounded-xl bg-purple-100 text-[#6d28d9]">
+                <Package size={16} aria-hidden="true" />
+              </span>
+              <h3 className="text-sm font-semibold text-slate-900">Line Items</h3>
+            </div>
+            <div className="overflow-x-auto rounded-xl border border-slate-200/80 bg-white">
+              <table className="min-w-full divide-y divide-slate-200/80 text-sm">
+                <thead className="bg-slate-50/80 text-left text-xs uppercase text-slate-500">
+                  <tr>
+                    <th className="px-4 py-2.5">Item</th>
+                    <th className="px-4 py-2.5 text-right">Quantity</th>
+                    <th className="px-4 py-2.5 text-right">Value</th>
+                    <th className="px-4 py-2.5">Tracking</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {row.items.map((item, index) => (
+                    <tr key={`${item.productId}-${index}`}>
+                      <td className="px-4 py-3 font-medium text-slate-900">
+                        {products.data?.find(
+                          (product) => product.id === item.productId,
+                        )?.name ?? item.productId}
+                      </td>
+                      <td className="px-4 py-3 text-right text-slate-700">
+                        {item.quantity ?? item.deliveredQuantity ?? 0}
+                      </td>
+                      <td className="px-4 py-3 text-right font-semibold text-slate-900">
+                        {item.total?.toFixed(2) ?? "—"}
+                      </td>
+                      <td className="px-4 py-3 text-slate-600">
+                        {item.batchReference ??
+                          item.serialReferences?.join(", ") ??
+                          "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
           {kind === "returns" && (
             <section className="rounded-lg border border-slate-200 bg-slate-50 p-4">
               <h3 className="text-sm font-semibold text-slate-900">Related customer credit note</h3>
@@ -490,13 +523,23 @@ function SalesDetail({
               )}
             </section>
           )}
-          <div className="grid gap-6 lg:grid-cols-2">
-            <section>
-              <h3 className="mb-3 text-sm font-semibold">Approval history</h3>
+          <div className="grid gap-5 lg:grid-cols-2">
+            <section className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 sm:p-5">
+              <div className="mb-3 flex items-center gap-2.5">
+                <span className="flex size-8 items-center justify-center rounded-xl bg-purple-100 text-[#6d28d9]">
+                  <History size={16} aria-hidden="true" />
+                </span>
+                <h3 className="text-sm font-semibold text-slate-900">Approval history</h3>
+              </div>
               <ApprovalTimeline history={row.approval.history} />
             </section>
-            <section>
-              <h3 className="mb-3 text-sm font-semibold">Audit trail</h3>
+            <section className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 sm:p-5">
+              <div className="mb-3 flex items-center gap-2.5">
+                <span className="flex size-8 items-center justify-center rounded-xl bg-purple-100 text-[#6d28d9]">
+                  <Activity size={16} aria-hidden="true" />
+                </span>
+                <h3 className="text-sm font-semibold text-slate-900">Audit trail</h3>
+              </div>
               <AuditTimeline entries={row.auditEntries} />
             </section>
           </div>
@@ -571,7 +614,7 @@ function SalesListPage<T extends ListDocument>(props: ListPageProps<T>) {
       render: (row) => (
         <button
           type="button"
-          className="font-mono text-xs font-semibold text-blue-700 hover:underline focus-visible:ring-2 focus-visible:ring-blue-500"
+          className="inline-flex whitespace-nowrap rounded-lg bg-purple-50 px-2.5 py-1 font-mono text-xs font-semibold text-[#6d28d9] transition-colors hover:bg-purple-100 focus-visible:ring-2 focus-visible:ring-[#6d28d9]"
           onClick={() => setDetail(row)}
         >
           {row.referenceNumber}
@@ -591,26 +634,41 @@ function SalesListPage<T extends ListDocument>(props: ListPageProps<T>) {
     {
       key: "customerId",
       header: "Customer",
-      render: (row) =>
-        customers.data?.find((item) => item.id === row.customerId)?.name ??
-        row.customerId,
-    },
-    {
-      key: "branchId",
-      header: "Branch",
-      render: (row) =>
-        branches.find((item) => item.id === row.branchId)?.name ?? row.branchId,
+      render: (row) => {
+        const customerName =
+          customers.data?.find((item) => item.id === row.customerId)?.name ??
+          row.customerId;
+        const branchName =
+          branches.find((item) => item.id === row.branchId)?.name ?? row.branchId;
+        return (
+          <div className="flex items-center gap-2.5">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#7c3aed] text-xs font-bold text-white shadow-2xs">
+              {customerName.charAt(0).toUpperCase()}
+            </span>
+            <div className="min-w-0">
+              <div className="truncate font-semibold text-slate-900">
+                {customerName}
+              </div>
+              <div className="truncate text-xs text-slate-500">{branchName}</div>
+            </div>
+          </div>
+        );
+      },
     },
     {
       key: "salespersonId",
       header: "Salesperson",
-      render: (row) => row.salespersonName,
+      render: (row) => (
+        <span className="text-sm text-slate-700">{row.salespersonName}</span>
+      ),
     },
     {
       key: "items",
       header: "Items",
       align: "right",
-      render: (row) => row.items.length,
+      render: (row) => (
+        <span className="font-medium text-slate-700">{row.items.length}</span>
+      ),
     },
     ...(props.amount
       ? [
@@ -620,7 +678,11 @@ function SalesListPage<T extends ListDocument>(props: ListPageProps<T>) {
             align: "right" as const,
             render: (row: T) => {
               const value = props.amount?.(row);
-              return value === undefined ? "—" : currency.formatMoney(value);
+              return (
+                <span className="whitespace-nowrap font-semibold text-slate-900">
+                  {value === undefined ? "—" : currency.formatMoney(value)}
+                </span>
+              );
             },
           } satisfies Column<T>,
         ]
@@ -628,7 +690,11 @@ function SalesListPage<T extends ListDocument>(props: ListPageProps<T>) {
     {
       key: "createdAt",
       header: "Created",
-      render: (row) => formatDate(row.createdAt),
+      render: (row) => (
+        <span className="whitespace-nowrap text-slate-600">
+          {formatDate(row.createdAt)}
+        </span>
+      ),
     },
     ...(props.actions
       ? [
@@ -669,16 +735,28 @@ function SalesListPage<T extends ListDocument>(props: ListPageProps<T>) {
     ].some((value) => value !== "all") ||
     props.filters.dateFrom ||
     props.filters.dateTo;
+  const totalRecords = props.query.data?.total ?? rows.length;
+  const approvedCount = rows.filter((r) =>
+    ["approved", "active", "paid", "completed", "converted", "delivered"].includes(r.status),
+  ).length;
+  const pendingCount = rows.filter((r) =>
+    ["draft", "pending", "pending_approval", "sent"].includes(r.status),
+  ).length;
+  const pageAmountTotal = props.amount
+    ? rows.reduce((sum, r) => sum + (props.amount?.(r) ?? 0), 0)
+    : rows.reduce((sum, r) => sum + r.items.length, 0);
+
   return (
     <PageContainer>
       <PageHeader
         title={props.title}
         description={props.description}
         actions={
-          <>
+          <div className="flex flex-wrap items-center gap-2">
             {canExport && (
               <Button
                 variant="secondary"
+                className="rounded-xl border-white/80 bg-white/80 shadow-xs backdrop-blur-md hover:bg-white"
                 leftIcon={<Download size={16} />}
                 onClick={() => void exportRows()}
               >
@@ -686,13 +764,74 @@ function SalesListPage<T extends ListDocument>(props: ListPageProps<T>) {
               </Button>
             )}
             {props.canCreate && (
-              <Button leftIcon={<Plus size={16} />} onClick={props.onCreate}>
+              <Button
+                variant="primary"
+                className="rounded-xl bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white shadow-md shadow-purple-500/20 hover:from-[#7c3aed] hover:to-[#5b21b6]"
+                leftIcon={<Plus size={16} />}
+                onClick={props.onCreate}
+              >
                 {props.createLabel}
               </Button>
             )}
-          </>
+          </div>
         }
       />
+
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#6d28d9] text-white shadow-sm">
+            <FileText size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+              Total Records
+            </span>
+            <p className="mt-1 text-2xl font-bold text-slate-900">{totalRecords}</p>
+            <p className="mt-1 text-xs text-slate-500">Matching current filters</p>
+          </div>
+        </div>
+
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#00b85c] text-white shadow-sm">
+            <CheckCircle2 size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+              Approved / Completed
+            </span>
+            <p className="mt-1 text-2xl font-bold text-slate-900">{approvedCount}</p>
+            <p className="mt-1 text-xs text-slate-500">On current page</p>
+          </div>
+        </div>
+
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#f97316] text-white shadow-sm">
+            <Clock size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+              Draft / Pending
+            </span>
+            <p className="mt-1 text-2xl font-bold text-slate-900">{pendingCount}</p>
+            <p className="mt-1 text-xs text-slate-500">Awaiting action</p>
+          </div>
+        </div>
+
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#2563eb] text-white shadow-sm">
+            <DollarSign size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+              {props.amount ? "Page Value" : "Total Line Items"}
+            </span>
+            <p className="mt-1 truncate text-2xl font-bold text-slate-900">
+              {props.amount ? currency.formatMoney(pageAmountTotal) : pageAmountTotal}
+            </p>
+            <p className="mt-1 text-xs text-slate-500">Current page summary</p>
+          </div>
+        </div>
+      </div>
       <DataTable
         columns={columns}
         data={rows}
