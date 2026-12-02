@@ -13,7 +13,7 @@ export function getAllowedBranches(
     (branch) =>
       branch.tenantId === tenantId &&
       branch.isActive &&
-      (canAccessAllTenantBranches || user.branchIds.includes(branch.id)),
+      (user.roleId === 'role-001' || canAccessAllTenantBranches || user.branchIds.includes(branch.id)),
   );
 }
 

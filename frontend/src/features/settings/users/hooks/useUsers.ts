@@ -6,6 +6,7 @@ import type { User } from '@/core/auth/types/user';
 import { roleKeys } from '@/core/permissions/roleKeys';
 import { userKeys } from '@/features/settings/users/queries/userKeys';
 import { userOptionKeys } from '@/features/settings/users/queries/userOptionKeys';
+import { salesKeys } from '@/features/sales/queries/salesKeys';
 import { userService, type CreateUserInput, type GetUsersParams } from '@/core/auth/userService';
 
 export function useUsers(initial: GetUsersParams = {}) {
@@ -14,7 +15,7 @@ export function useUsers(initial: GetUsersParams = {}) {
   const params = { search: useDebounce(search, 300), status, roleId, branchId, departmentId, page, pageSize };
   const query = useQuery({ queryKey: userKeys.list(tenantId ?? '', params), queryFn: () => { if (!tenantId) throw new Error('Tenant context is unavailable.'); return userService.getUsers(tenantId, params); }, enabled: Boolean(tenantId), placeholderData: keepPreviousData });
   const countQuery = useQuery({ queryKey: userKeys.count(tenantId ?? ''), queryFn: () => { if (!tenantId) throw new Error('Tenant context is unavailable.'); return userService.getUserCount(tenantId); }, enabled: Boolean(tenantId) });
-  const invalidate = () => Promise.all([queryClient.invalidateQueries({ queryKey: userKeys.all }), queryClient.invalidateQueries({ queryKey: userOptionKeys.all }), queryClient.invalidateQueries({ queryKey: roleKeys.all })]);
+  const invalidate = () => Promise.all([queryClient.invalidateQueries({ queryKey: userKeys.all }), queryClient.invalidateQueries({ queryKey: userOptionKeys.all }), queryClient.invalidateQueries({ queryKey: roleKeys.all }), queryClient.invalidateQueries({ queryKey: salesKeys.all })]);
   const create = useMutation({ mutationFn: (data: CreateUserInput) => { if (!tenantId) throw new Error('Tenant context is unavailable.'); return userService.createUserWithAccess(tenantId, data); }, onSuccess: invalidate });
   const update = useMutation({ mutationFn: ({ id, data }: { id: string; data: Partial<User> }) => { if (!tenantId) throw new Error('Tenant context is unavailable.'); return userService.updateUser(tenantId, id, data); }, onSuccess: (user) => { queryClient.setQueryData(userKeys.detail(user.tenantId, user.id), user); return invalidate(); } });
   const remove = useMutation({ mutationFn: (id: string) => { if (!tenantId) throw new Error('Tenant context is unavailable.'); return userService.deleteUser(tenantId, id); }, onSuccess: invalidate });

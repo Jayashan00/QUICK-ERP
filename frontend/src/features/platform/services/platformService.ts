@@ -18,7 +18,8 @@ import type {
 } from '@/features/platform/types/platform';
 import { expandModuleDependencies, tenantEntitlementService, type TenantModule } from '@/core/tenant/tenantEntitlements';
 import { registerObject } from '@/core/persistence/stateRegistry';
-import { registerMockPlatformUser } from '@/core/auth/mocks/auth';
+import { registerMockPlatformUser, registerMockTenantUser, updateMockPassword } from '@/core/auth/mocks/auth';
+import { mockUsers } from '@/core/auth/mocks/users';
 import { APP_CONSTANTS } from '@/shared/constants/appConstants';
 
 const store = structuredClone(mockPlatformFoundation);
@@ -712,15 +713,48 @@ export const platformService = {
     return { success: true };
   },
 
-  async resetTenantAdmin(tenantId: string) {
+  async resetTenantAdmin(tenantId: string, email: string): Promise<IssuedAccessCredentials> {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalizedEmail)) throw new Error('Enter a valid administrator email address.');
+    if (isBackendEnabled()) {
+      const { data } = await apiClient.post<IssuedAccessCredentials>(
+        `/platform/tenants/${encodeURIComponent(tenantId)}/reset-admin-access`, { email: normalizedEmail },
+      );
+      return data;
+    }
     await wait();
     const tenant = store.tenants.find((row) => row.id === tenantId);
     if (!tenant) throw new Error('Tenant not found.');
-    tenant.admin.status = 'invited';
+    if (tenant.status !== 'active') throw new Error('Only an active company can reset administrator access.');
+    const admin = mockUsers.find((user) => user.tenantId === tenantId && user.roleId === 'role-001' && !user.isSuperAdmin);
+    if (mockUsers.some((user) => user.id !== admin?.id && user.email.toLowerCase() === normalizedEmail)) {
+      throw new Error('A login account already uses this email address.');
+    }
+    const temporaryPassword = generateTemporaryPassword();
+    if (admin) {
+      admin.email = normalizedEmail;
+      admin.status = 'active';
+      updateMockPassword(admin.id, temporaryPassword);
+    } else {
+      const name = tenant.admin.name.trim();
+      const parts = name.split(/\s+/);
+      const now = new Date().toISOString();
+      registerMockTenantUser({
+        id: id('usr'), name, firstName: parts[0] ?? name, lastName: parts.slice(1).join(' '),
+        slug: tenant.id, email: normalizedEmail, roleId: 'role-001', roleName: 'Administrator',
+        tenantId, allowedBranchIds: [], branchIds: [], defaultBranchId: '', status: 'active',
+        createdAt: now, updatedAt: now,
+      }, temporaryPassword);
+    }
+    tenant.admin.email = normalizedEmail;
+    tenant.admin.status = 'active';
     tenant.updatedAt = new Date().toISOString();
-    tenantEntitlementService.set(tenant.id, { enabledModules: tenant.enabledModules, limits: tenant.limits, usage: tenant.usage, admin: tenant.admin });
-    audit('Tenant admin access reset', tenant.id, tenant.name, 'A new mock access invitation was issued to the tenant administrator.');
-    return structuredClone(tenant);
+    tenantEntitlementService.set(tenant.id, {
+      ...tenantEntitlementService.get(tenant.id),
+      enabledModules: tenant.enabledModules, limits: tenant.limits, usage: tenant.usage, admin: tenant.admin,
+    });
+    audit('Tenant admin access reset', tenant.id, tenant.name, `Administrator login reset and assigned to ${normalizedEmail}.`);
+    return { email: normalizedEmail, temporaryPassword };
   },
 
   async saveUser(input: PlatformUserInput, userId?: string) {

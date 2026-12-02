@@ -6,6 +6,7 @@ import { getAllowedBranches, resolveAllowedBranch } from '@/core/branch/branchAc
 import { roleService } from '@/core/permissions/roleService';
 import { resolveScopedPermissions, hasPermission } from '@/core/permissions';
 import { userOptionService } from '@/features/settings/users/services/userOptionService';
+import { userService } from '@/core/auth/userService';
 
 class MemoryStorage implements Storage {
   private data = new Map<string, string>();
@@ -46,9 +47,17 @@ assert.equal(authService.getSelectedBranch(), 'branch-002');
 const restored = (await authService.restoreSession()).user!;
 const branches = await branchService.getAllBranches(restored.tenantId);
 const allowed = getAllowedBranches(restored, restored.tenantId, branches, false);
+assert.equal(allowed.length, branches.filter((branch) => branch.isActive).length, 'administrator access includes every active company branch even without a broad permission flag');
+assert.deepEqual(getAllowedBranches({ ...restored, branchIds: [restored.defaultBranchId] }, restored.tenantId, branches, false).map((branch) => branch.id), allowed.map((branch) => branch.id), 'existing administrators must not depend on saved branch assignments');
+const futureBranch = { ...branches[0], id: 'branch-future', name: 'Future Branch' };
+assert.ok(getAllowedBranches({ ...restored, branchIds: [restored.defaultBranchId] }, restored.tenantId, [...branches, futureBranch], false).some((branch) => branch.id === futureBranch.id), 'administrators must inherit branches added later');
+assert.deepEqual(getAllowedBranches({ ...restored, roleId: 'role-002', branchIds: [restored.defaultBranchId] }, restored.tenantId, branches, false).map((branch) => branch.id), [restored.defaultBranchId], 'other roles remain limited to assigned branches');
 assert.equal(resolveAllowedBranch(allowed, authService.getSelectedBranch(), restored.defaultBranchId)?.id, 'branch-002');
 assert.equal(resolveAllowedBranch(allowed, 'unauthorized', restored.defaultBranchId)?.id, restored.defaultBranchId);
 assert.deepEqual(getAllowedBranches(restored, 'other-tenant', branches, false), []);
+assert.deepEqual((await userService.getUserById(restored.tenantId, restored.id))?.branchIds, branches.map((branch) => branch.id), 'user details must show all administrator branches');
+assert.ok((await userService.getUsers(restored.tenantId, { branchId: 'branch-003' })).data.some((user) => user.id === restored.id), 'branch filtering must include administrators');
+assert.equal((await userService.getUsers(restored.tenantId, { branchId: 'other-tenant-branch' })).total, 0, 'foreign branch filters must not reveal administrators');
 const role = await roleService.getRoleById(restored.tenantId, restored.roleId);
 assert.ok(role);
 assert.ok(hasPermission(resolveScopedPermissions(role.permissions, 'tenant'), 'settings.company.view'));
