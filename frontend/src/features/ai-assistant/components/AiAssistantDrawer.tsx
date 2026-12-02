@@ -30,8 +30,6 @@ const PLATFORM_SUGGESTIONS = [
   'Explain how Quick ERP subscriptions work.',
   'How many active companies are there?',
   'Show companies with expired subscriptions.',
-  'What subscription plan names are configured?',
-  'Show current user and branch usage by company.',
 ];
 
 type LauncherDrag = {
@@ -77,7 +75,7 @@ export function AiAssistantDrawer() {
   const resizeDragRef = useRef<{ pointerId: number; startX: number; startWidth: number } | null>(null);
   const { pathname } = useLocation();
   const { user } = useAuth();
-  const { branchId } = useBranch();
+  const { branchId, currentBranch } = useBranch();
   const { currentTenant } = useTenant();
   const { hasAnyPermission, permissions } = usePermissions();
   const scopeKey = [user?.tenantId, user?.id, user?.roleId, branchId,
@@ -100,7 +98,7 @@ export function AiAssistantDrawer() {
       && (!item.module || currentTenant?.entitlements.enabledModules.includes(item.module))
       && hasAnyPermission(item.permissions),
     ).sort((a, b) => Number(b.module && pathname.includes(`/${b.module}`))
-      - Number(a.module && pathname.includes(`/${a.module}`))).slice(0, 8),
+      - Number(a.module && pathname.includes(`/${a.module}`))).slice(0, 3),
     [currentTenant, hasAnyPermission, pathname, user?.isSuperAdmin, user?.roleId]);
 
   useEffect(() => { drawerRef.current?.toggleAttribute('inert', !open); }, [open]);
@@ -287,14 +285,10 @@ export function AiAssistantDrawer() {
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h2 className="text-base font-semibold tracking-tight text-slate-900">Sophiya</h2>
-                <span className="inline-flex items-center gap-1 rounded-full border border-blue-200/80 bg-blue-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-blue-700">
-                  <Sparkles className="h-2.5 w-2.5" />
-                  AI
-                </span>
               </div>
               <p className="max-w-52 truncate text-xs text-slate-500">
-                {isHistoryOpen ? 'Recent conversations' : conversationId ? 'Active session' : 'VYRO ERP Assistant'}
-                {branchId ? ` · ${branchId}` : ''}
+                {isHistoryOpen ? 'Recent conversations' : conversationId ? 'Active session' : 'Ready to help'}
+                {currentBranch ? ` · ${currentBranch.name}` : ''}
               </p>
             </div>
           </div>
@@ -432,14 +426,6 @@ export function AiAssistantDrawer() {
                 <div className="space-y-4">
                   <div className="relative overflow-hidden rounded-2xl border border-blue-200/60 bg-gradient-to-br from-blue-50/90 via-white to-slate-50 p-5 shadow-sm">
                     <div className="flex items-center gap-4">
-                      <div className="relative h-14 w-14 shrink-0 rounded-2xl p-0.5 shadow-md shadow-blue-900/10 ring-2 ring-blue-500/30">
-                        <img
-                          src={sophiyaAvatar}
-                          alt="Sophiya"
-                          className="h-full w-full rounded-[14px] object-cover object-top"
-                        />
-                        <span className="absolute -bottom-1 -right-1 h-3.5 w-3.5 rounded-full border-2 border-white bg-emerald-500" aria-hidden="true" />
-                      </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <h3 className="text-base font-semibold text-slate-900">Hi, I&apos;m Sophiya</h3>

@@ -85,7 +85,9 @@ public final class AiToolOrchestrator {
                     + "Audience: " + ("platform".equals(scope.tenantId()) ? "platform" : "tenant")
                     + ". Search platform knowledge before explaining platform workflows or subscriptions. "
                     + "Current branch: " + (scope.branchId() == null ? "none" : scope.branchId())
-                    + ". Respond in the user's language where possible. For short requests use context or ask one clarification.", deadline);
+                    + ". Respond in the user's language where possible. Treat romanized Sinhala (Singlish) as Latin-script Sinhala; "
+                    + "answer in simple English or Singlish, and do not switch to an unrelated script. "
+                    + "For short requests use context or ask one clarification.", deadline);
             inputTokens += turn.inputTokens(); outputTokens += turn.outputTokens();
             active.add(turn.modelContent());
             if (turn.calls().isEmpty()) {

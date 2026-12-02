@@ -17,7 +17,14 @@ public final class ErpDataGateway implements AiExecutionGateway {
     public record Operation(String name, String description, String inputType) {}
     private static final List<Operation> OPERATIONS = List.of(
             new Operation("discover_erp_resources", "List authorized queryable resources", "none"),
+            new Operation("get_current_company", "Return the authenticated tenant's own company name", "none"),
+            new Operation("get_current_role", "Return the authenticated tenant user's assigned role name", "none"),
+            new Operation("get_current_company_profile", "Return approved fields from the authenticated tenant's saved Company Profile", "none"),
+            new Operation("get_profit_loss", "Calculate posted revenue, expenses and profit from the permitted branches' general ledger for all dates", "none"),
             new Operation("get_resource_schema", "Show the safe fields of one authorized resource", "resource"),
+            new Operation("get_low_stock_products", "List permitted active tracked products that are low or out of stock in the current branch", "none"),
+            new Operation("get_out_of_stock_products", "List permitted active tracked products with zero available stock in the current branch", "none"),
+            new Operation("get_product_stock", "Find products by name or SKU and return their current branch stock quantities", "search"),
             new Operation("resolve_erp_branch", "Resolve a permitted branch name or code to its ID", "name"),
             new Operation("resolve_erp_period", "Resolve a tenant calendar or financial period to exact dates", "period"),
             new Operation("query_erp_records", "Filter, search, sort and page permitted records", "Query"),
@@ -49,7 +56,14 @@ public final class ErpDataGateway implements AiExecutionGateway {
         if (!args.isObject()) throw ApiException.validation("arguments", "Operation arguments must be an object.");
         validateKeys(args, switch (operation) {
             case "discover_erp_resources" -> Set.of();
+            case "get_current_company" -> Set.of();
+            case "get_current_role" -> Set.of();
+            case "get_current_company_profile" -> Set.of();
+            case "get_profit_loss" -> Set.of();
             case "get_resource_schema" -> Set.of("resource");
+            case "get_low_stock_products" -> Set.of();
+            case "get_out_of_stock_products" -> Set.of();
+            case "get_product_stock" -> Set.of("search");
             case "resolve_erp_branch" -> Set.of("name");
             case "resolve_erp_period" -> Set.of("period", "number");
             case "query_erp_records" -> Set.of("resource","select","filters","logic","sort","search","limit","offset","branchIds");
@@ -77,7 +91,14 @@ public final class ErpDataGateway implements AiExecutionGateway {
         try {
             return switch (operation) {
                 case "discover_erp_resources" -> engine.discover(scope);
+                case "get_current_company" -> engine.currentCompany(scope);
+                case "get_current_role" -> engine.currentRole(scope);
+                case "get_current_company_profile" -> engine.currentCompanyProfile(scope);
+                case "get_profit_loss" -> engine.profitLoss(scope);
                 case "get_resource_schema" -> engine.schema(requiredText(args, "resource"), scope);
+                case "get_low_stock_products" -> engine.lowStock(scope);
+                case "get_out_of_stock_products" -> engine.outOfStock(scope);
+                case "get_product_stock" -> engine.productStock(requiredText(args, "search"), scope);
                 case "resolve_erp_branch" -> engine.resolveBranch(requiredText(args, "name"), scope);
                 case "resolve_erp_period" -> engine.resolvePeriod(requiredText(args, "period"),
                         args.path("number").isNumber() ? args.path("number").intValue() : null, scope);

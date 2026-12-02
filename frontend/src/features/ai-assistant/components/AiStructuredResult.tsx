@@ -13,6 +13,7 @@ const resultSchema = z.object({
 }).passthrough();
 
 const routes: Record<string, { path: string; permission: string }> = {
+  company_settings: { path: '/settings/company', permission: 'settings.company.view' },
   customers: { path: '/customers', permission: 'customers.view' },
   suppliers: { path: '/suppliers', permission: 'suppliers.suppliers.view' },
   products: { path: '/products', permission: 'products.view' },
@@ -66,7 +67,7 @@ export function AiStructuredResult({ value }: { value: unknown }) {
       return { period: period.label, start: period.startInclusive, end: period.endExclusive,
         value: safeGroup.value, currency: safeGroup.currency };
     }) : result.data ?? [];
-  const isRecordResult = ['query_erp_records', 'get_related_erp_records', 'search_erp_records',
+  const isRecordResult = ['query_erp_records', 'get_current_role', 'get_current_company', 'get_current_company_profile', 'get_product_stock', 'get_low_stock_products', 'get_out_of_stock_products', 'get_related_erp_records', 'search_erp_records',
     'get_platform_tenants', 'get_tenant_subscription_summary', 'get_subscription_plans', 'get_platform_usage_summary',
     'search_platform_knowledge', 'search_erp_knowledge'].includes(result.operation);
   const isAggregate = result.operation === 'aggregate_erp_data';

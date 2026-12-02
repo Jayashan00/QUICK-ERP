@@ -7,7 +7,9 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.quickerp.ai.AiModels.AccessContext;
 import com.quickerp.config.AppProperties;
 import com.quickerp.core.ApiException;
+import com.quickerp.core.AccessRules;
 import com.quickerp.core.Db;
+import com.quickerp.core.Permissions;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.sql.Connection;
@@ -59,6 +61,146 @@ public final class ErpQueryEngine {
         return out;
     }
 
+    /** The authenticated tenant's own company name, with no caller-selected tenant ID. */
+    public ObjectNode currentCompany(AccessContext scope) {
+        requireScope(scope);
+        return db.snapshot(connection -> {
+            ObjectNode out = result("get_current_company", null, "EMPTY");
+            ArrayNode data = out.putArray("data");
+            try (PreparedStatement statement = prepare(connection, "SELECT name FROM tenants WHERE id=?", List.of(scope.tenantId()));
+                 ResultSet rows = statement.executeQuery()) {
+                if (rows.next() && rows.getString(1) != null && !rows.getString(1).isBlank()) {
+                    out.put("status", "SUCCESS");
+                    data.addObject().put("name", rows.getString(1));
+                }
+            }
+            out.put("count", data.size());
+            return out;
+        });
+    }
+
+    /** Read the caller's assigned tenant role, never an arbitrary requested user or role. */
+    public ObjectNode currentRole(AccessContext scope) {
+        requireScope(scope);
+        return db.snapshot(connection -> {
+            ObjectNode out = result("get_current_role", null, "EMPTY");
+            ArrayNode data = out.putArray("data");
+            JsonNode role = new AccessRules(mapper).role(connection, scope.tenantId(), scope.roleId());
+            if (role != null && role.path("name").isTextual() && !role.path("name").asText().isBlank()) {
+                data.addObject().put("name", role.path("name").asText());
+                out.put("status", "SUCCESS");
+            }
+            out.put("count", data.size());
+            return out;
+        });
+    }
+
+    /** Whitelisted Company Profile fields from the authenticated tenant's saved record. */
+    public ObjectNode currentCompanyProfile(AccessContext scope) {
+        requireScope(scope);
+        if (!scope.enabledModules().contains("settings")
+                || !Permissions.of(scope.permissions()).matches("settings.company.view"))
+            throw ApiException.forbidden("Company Profile access is required.");
+        return db.snapshot(connection -> {
+            ObjectNode out = result("get_current_company_profile", null, "EMPTY");
+            out.put("resource", "company_settings").put("source", "settings.company");
+            ArrayNode data = out.putArray("data");
+            try (PreparedStatement statement = prepare(connection, LOGICAL
+                    + "SELECT doc FROM logical WHERE doc->>'tenantId'=? ORDER BY storage_id LIMIT 1",
+                    List.of(scope.tenantId(), "settings.company", scope.tenantId()));
+                 ResultSet rows = statement.executeQuery()) {
+                if (rows.next()) {
+                    JsonNode company = mapper.readTree(rows.getString(1));
+                    ObjectNode item = data.addObject();
+                    for (String field : List.of("name", "legalName", "registrationNumber", "taxNumber", "email", "phone", "website", "currency"))
+                        copyProfileText(company, item, field);
+                    JsonNode address = company.path("address");
+                    for (String field : List.of("street", "city", "state", "postalCode", "country"))
+                        copyProfileText(address, item, field);
+                    List<String> parts = new ArrayList<>();
+                    for (String field : List.of("street", "city", "state", "postalCode", "country")) {
+                        String value = item.path(field).asText("");
+                        if (!value.isBlank()) parts.add(value);
+                    }
+                    if (!parts.isEmpty()) item.put("address", String.join(", ", parts));
+                    out.put("status", "SUCCESS");
+                }
+            }
+            out.put("count", data.size());
+            return out;
+        });
+    }
+
+    private static void copyProfileText(JsonNode source, ObjectNode target, String field) {
+        JsonNode value = source.path(field);
+        if (value.isTextual() && !value.asText().isBlank()) target.put(field, value.asText().trim());
+    }
+
+    /** Matches the unfiltered Profit & Loss report: opening balances plus posted/reversed journal lines. */
+    public ObjectNode profitLoss(AccessContext scope) {
+        requireScope(scope);
+        if (!scope.enabledModules().contains("finance")
+                || !Permissions.of(scope.permissions()).matches("finance.reports.view"))
+            throw ApiException.forbidden("Financial Reports access is required.");
+        return db.snapshot(connection -> {
+            Map<String, String> types = new LinkedHashMap<>();
+            for (JsonNode account : financialDocs(connection, scope, "accounting.accounts", false)) {
+                String type = account.path("type").asText();
+                if (Set.of("revenue", "expense").contains(type)) types.put(account.path("id").asText(), type);
+            }
+            BigDecimal revenue = BigDecimal.ZERO, expenses = BigDecimal.ZERO;
+            for (JsonNode opening : financialDocs(connection, scope, "accounting.openingBalances", true)) {
+                String type = types.get(opening.path("accountId").asText());
+                if (type == null) continue;
+                BigDecimal amount = decimal(opening.path("amount"));
+                BigDecimal debit = "debit".equals(opening.path("side").asText()) ? amount : BigDecimal.ZERO;
+                BigDecimal credit = "credit".equals(opening.path("side").asText()) ? amount : BigDecimal.ZERO;
+                if ("revenue".equals(type)) revenue = revenue.add(credit.subtract(debit));
+                else expenses = expenses.add(debit.subtract(credit));
+            }
+            for (JsonNode journal : financialDocs(connection, scope, "accounting.journals", true)) {
+                if (!Set.of("posted", "reversed").contains(journal.path("status").asText())) continue;
+                for (JsonNode line : journal.path("lines")) {
+                    String type = types.get(line.path("accountId").asText());
+                    BigDecimal debit = decimal(line.path("debit"));
+                    BigDecimal credit = decimal(line.path("credit"));
+                    if ("revenue".equals(type)) revenue = revenue.add(credit.subtract(debit));
+                    else if ("expense".equals(type)) expenses = expenses.add(debit.subtract(credit));
+                }
+            }
+            String currency = "LKR";
+            for (JsonNode profile : financialDocs(connection, scope, "settings.company", false)) {
+                if (profile.path("currency").isTextual() && !profile.path("currency").asText().isBlank())
+                    currency = profile.path("currency").asText();
+                break;
+            }
+            ObjectNode out = result("get_profit_loss", null, "SUCCESS");
+            out.put("source", "accounting.journals + accounting.openingBalances + accounting.accounts");
+            out.put("currency", currency).put("revenue", revenue).put("expenses", expenses)
+                    .put("profit", revenue.subtract(expenses));
+            out.set("branchScope", mapper.valueToTree(scope.allowedBranchIds()));
+            out.put("period", "All dates");
+            return out;
+        });
+    }
+
+    private List<JsonNode> financialDocs(Connection connection, AccessContext scope, String collection, boolean branchScoped) throws Exception {
+        if (branchScoped && scope.allowedBranchIds().isEmpty()) return List.of();
+        String sql = LOGICAL + "SELECT doc FROM logical WHERE doc->>'tenantId'=?"
+                + (branchScoped ? " AND doc->>'branchId'=ANY(?::text[])" : "");
+        List<Object> params = new ArrayList<>(List.of(scope.tenantId(), collection, scope.tenantId()));
+        if (branchScoped) params.add(scope.allowedBranchIds().toArray(String[]::new));
+        List<JsonNode> docs = new ArrayList<>();
+        try (PreparedStatement statement = prepare(connection, sql, params); ResultSet rows = statement.executeQuery()) {
+            while (rows.next()) docs.add(mapper.readTree(rows.getString(1)));
+        }
+        return docs;
+    }
+
+    private static BigDecimal decimal(JsonNode value) {
+        return value.isNumber() ? value.decimalValue() : BigDecimal.ZERO;
+    }
+
     public ObjectNode schema(String key, AccessContext scope) {
         Resource resource = ErpResourceRegistry.require(key, scope);
         ObjectNode data = mapper.createObjectNode();
@@ -107,6 +249,147 @@ public final class ErpQueryEngine {
             out.set("branchScope", mapper.valueToTree(branchScope(resource, scope, request.branchIds())));
             out.set("appliedFilters", mapper.valueToTree(request.filters() == null ? List.of() : request.filters()));
             out.set("data", items); return out;
+        });
+    }
+
+    public ObjectNode lowStock(AccessContext scope) { return stockProducts(scope, false); }
+    public ObjectNode outOfStock(AccessContext scope) { return stockProducts(scope, true); }
+
+    /** Search authorized products, then total their balances in the current permitted branch. */
+    public ObjectNode productStock(String search, AccessContext scope) {
+        if (search == null || search.isBlank() || search.trim().length() > 100)
+            throw ApiException.validation("search", "Enter a product name or SKU.");
+        Resource products = ErpResourceRegistry.require("products", scope);
+        Resource balances = ErpResourceRegistry.require("stock_balances", scope);
+        SqlPlan productPlan = base(products, scope, null, List.of(), "and", search.trim());
+        SqlPlan stockPlan = base(balances, scope, null, List.of(), "and", null);
+        return db.snapshot(connection -> {
+            long count;
+            try (PreparedStatement statement = prepare(connection, LOGICAL + "SELECT count(*) FROM logical WHERE " + productPlan.where, productPlan.params);
+                 ResultSet rows = statement.executeQuery()) {
+                rows.next(); count = rows.getLong(1);
+            }
+            List<Object> productParams = new ArrayList<>(productPlan.params);
+            productParams.add(maxRows);
+            ArrayNode items = mapper.createArrayNode();
+            try (PreparedStatement statement = prepare(connection, LOGICAL + "SELECT doc FROM logical WHERE " + productPlan.where
+                    + " ORDER BY lower(doc->>'name'),storage_id LIMIT ?", productParams);
+                 ResultSet rows = statement.executeQuery()) {
+                while (rows.next()) items.add(project(mapper.readTree(rows.getString(1)),
+                        List.of("id", "name", "sku", "status", "type", "trackInventory", "reorderLevel")));
+            }
+            if (!items.isEmpty()) {
+                String[] ids = new String[items.size()];
+                for (int index = 0; index < items.size(); index++) ids[index] = items.get(index).path("id").asText();
+                List<Object> stockParams = new ArrayList<>(stockPlan.params);
+                stockParams.add(ids);
+                Map<String, BigDecimal[]> totals = new LinkedHashMap<>();
+                String sql = LOGICAL + "SELECT doc->>'productId' AS product_id,"
+                        + "sum(COALESCE(" + numberExpr("quantityOnHand") + ",0)) AS on_hand,"
+                        + "sum(COALESCE(" + numberExpr("quantityCommitted") + ",0)) AS committed,"
+                        + "sum(COALESCE(" + numberExpr("reorderLevel") + ",0)) AS reorder_level"
+                        + " FROM logical WHERE " + stockPlan.where + " AND doc->>'productId'=ANY(?::text[]) GROUP BY doc->>'productId'";
+                try (PreparedStatement statement = prepare(connection, sql, stockParams); ResultSet rows = statement.executeQuery()) {
+                    while (rows.next()) totals.put(rows.getString("product_id"),
+                            new BigDecimal[]{rows.getBigDecimal("on_hand"), rows.getBigDecimal("committed"), rows.getBigDecimal("reorder_level")});
+                }
+                for (JsonNode item : items) {
+                    BigDecimal[] stock = totals.get(item.path("id").asText());
+                    BigDecimal onHand = stock == null ? BigDecimal.ZERO : stock[0];
+                    BigDecimal committed = stock == null ? BigDecimal.ZERO : stock[1];
+                    ObjectNode row = (ObjectNode) item;
+                    row.put("quantityOnHand", onHand);
+                    row.put("quantityCommitted", committed);
+                    row.put("quantityAvailable", onHand.subtract(committed));
+                    row.put("branchId", scope.branchId() == null ? "" : scope.branchId());
+                    if (stock != null) row.put("reorderLevel", stock[2]);
+                    if (!row.path("trackInventory").asBoolean()) row.put("stockStatus", "not_tracked");
+                    else if (onHand.subtract(committed).signum() <= 0) row.put("stockStatus", "out_of_stock");
+                    else if (row.path("reorderLevel").isNumber()
+                            && onHand.subtract(committed).compareTo(row.path("reorderLevel").decimalValue()) <= 0)
+                        row.put("stockStatus", "low_stock");
+                    else row.put("stockStatus", "in_stock");
+                }
+            }
+            ObjectNode out = result("get_product_stock", products, count == 0 ? "EMPTY" : "SUCCESS");
+            out.put("count", count).put("returnedCount", items.size()).put("truncated", count > items.size());
+            out.put("search", search.trim());
+            out.set("branchScope", mapper.valueToTree(branchScope(balances, scope, null)));
+            out.set("data", items);
+            return out;
+        });
+    }
+
+    /** Match the catalog: active tracked products with no branch balance have zero available stock. */
+    private ObjectNode stockProducts(AccessContext scope, boolean outOnly) {
+        Resource products = ErpResourceRegistry.require("products", scope);
+        Resource balances = ErpResourceRegistry.require("stock_balances", scope);
+        SqlPlan plan = base(balances, scope, null, List.of(), "and", null);
+        String sql = LOGICAL + """
+            , stock_by_product AS (
+                SELECT doc->>'productId' AS product_id,
+                    sum(COALESCE(CASE WHEN jsonb_typeof(doc->'quantityOnHand')='number' THEN (doc->>'quantityOnHand')::numeric END,0)) AS on_hand,
+                    sum(COALESCE(CASE WHEN jsonb_typeof(doc->'quantityCommitted')='number' THEN (doc->>'quantityCommitted')::numeric END,0)) AS committed,
+                    sum(COALESCE(CASE WHEN jsonb_typeof(doc->'reorderLevel')='number' THEN (doc->>'reorderLevel')::numeric END,0)) AS reorder_level
+                FROM logical WHERE
+            """ + plan.where + """
+                GROUP BY doc->>'productId'
+            ), product_source AS (
+                SELECT record_id,data FROM erp_records WHERE tenant_id=? AND collection='products.records' AND NOT deleted AND data IS NOT NULL
+            ), product_logical AS (
+                SELECT data AS doc FROM product_source WHERE record_id NOT IN ('__all__','__order__','__value__') AND jsonb_typeof(data)='object'
+                UNION ALL
+                SELECT expanded.doc FROM product_source s
+                CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN s.record_id='__all__' AND jsonb_typeof(s.data)='array' THEN s.data ELSE '[]'::jsonb END) AS expanded(doc)
+                WHERE s.record_id='__all__' AND NOT EXISTS (SELECT 1 FROM product_source WHERE record_id NOT IN ('__all__','__order__','__value__'))
+            ), product_stock AS (
+                SELECT p.doc->>'id' AS product_id,p.doc->>'name' AS name,p.doc->>'sku' AS sku,
+                    COALESCE(s.on_hand,0) AS on_hand,COALESCE(s.committed,0) AS committed,
+                    COALESCE(s.on_hand,0)-COALESCE(s.committed,0) AS available,
+                    CASE WHEN s.product_id IS NULL THEN
+                        CASE WHEN jsonb_typeof(p.doc->'reorderLevel')='number' THEN (p.doc->>'reorderLevel')::numeric END
+                    ELSE s.reorder_level END AS reorder_level
+                FROM product_logical p LEFT JOIN stock_by_product s ON s.product_id=p.doc->>'id'
+                WHERE p.doc->>'tenantId'=? AND p.doc->>'status'='active'
+                    AND p.doc->>'trackInventory'='true' AND COALESCE(p.doc->>'type','')<>'service'
+            ), classified AS (
+                SELECT *,CASE WHEN available<=0 THEN 'out_of_stock'
+                    WHEN reorder_level IS NOT NULL AND available<=reorder_level THEN 'low_stock'
+                    ELSE 'in_stock' END AS stock_status FROM product_stock
+            )
+            """;
+        String condition = outOnly ? "stock_status='out_of_stock'" : "stock_status IN ('low_stock','out_of_stock')";
+        List<Object> params = new ArrayList<>(plan.params);
+        params.add(scope.tenantId());
+        params.add(scope.tenantId());
+        return db.snapshot(connection -> {
+            long count;
+            try (PreparedStatement statement = prepare(connection, sql + " SELECT count(*) FROM classified WHERE " + condition, params);
+                 ResultSet rows = statement.executeQuery()) {
+                rows.next(); count = rows.getLong(1);
+            }
+            List<Object> pageParams = new ArrayList<>(params);
+            pageParams.add(maxRows);
+            ArrayNode items = mapper.createArrayNode();
+            try (PreparedStatement statement = prepare(connection, sql + " SELECT product_id,name,sku,on_hand,committed,available,reorder_level,stock_status"
+                    + " FROM classified WHERE " + condition + " ORDER BY available ASC,product_id ASC LIMIT ?", pageParams);
+                 ResultSet rows = statement.executeQuery()) {
+                while (rows.next()) {
+                    ObjectNode item = items.addObject().put("id", rows.getString("product_id"))
+                            .put("name", rows.getString("name")).put("sku", rows.getString("sku"))
+                            .put("quantityOnHand", rows.getBigDecimal("on_hand"))
+                            .put("quantityAvailable", rows.getBigDecimal("available"))
+                            .put("stockStatus", rows.getString("stock_status"));
+                    BigDecimal reorder = rows.getBigDecimal("reorder_level");
+                    if (reorder != null) item.put("reorderLevel", reorder);
+                }
+            }
+            ObjectNode out = result(outOnly ? "get_out_of_stock_products" : "get_low_stock_products", products,
+                    count == 0 ? "EMPTY" : "SUCCESS");
+            out.put("count", count).put("returnedCount", items.size()).put("truncated", count > items.size());
+            out.set("branchScope", mapper.valueToTree(branchScope(balances, scope, null)));
+            out.set("data", items);
+            return out;
         });
     }
 
