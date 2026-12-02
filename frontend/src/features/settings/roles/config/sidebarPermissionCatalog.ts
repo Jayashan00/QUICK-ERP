@@ -1014,14 +1014,6 @@ function buildRawSidebarSections(): SidebarCatalogSection[] {
               view: [TENANT_PERMISSIONS.POS.VIEW, 'settings.customer_display.view'],
             }),
             buildPage({
-              id: 'pos.kitchen',
-              name: 'Kitchen Display',
-              path: '/pos/kitchen',
-              moduleKey: 'pos',
-              tenantModule: 'pos',
-              view: [TENANT_PERMISSIONS.POS.VIEW],
-            }),
-            buildPage({
               id: 'pos.web-orders',
               name: 'Web Orders',
               path: '/pos/web-orders',
@@ -1113,6 +1105,15 @@ function buildRawSidebarSections(): SidebarCatalogSection[] {
               view: ['finance.chart_of_accounts.view'],
               manage: ['finance.chart_of_accounts.create', 'finance.chart_of_accounts.edit'],
               sensitive: ['finance.chart_of_accounts.delete', 'finance.chart_of_accounts.export'],
+            }),
+            buildPage({
+              id: 'finance.posting-defaults',
+              name: 'Posting Defaults',
+              path: '/finance/posting-defaults',
+              moduleKey: 'finance',
+              tenantModule: 'finance',
+              view: ['finance.reports.view'],
+              manage: ['finance.chart_of_accounts.edit'],
             }),
             buildPage({
               id: 'finance.opening-balances',

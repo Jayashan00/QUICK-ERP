@@ -1,13 +1,11 @@
 import { formatDate, formatDateTime } from '@/shared/utils/formatters';
 import { ModuleDashboardPage } from "@/features/dashboard/components/ModuleDashboard";
 import { useState } from "react";
-import { Download, Headphones, Plus } from "lucide-react";
+import { Activity, AlertTriangle, Archive, ArrowUpRight, CheckCircle2, Clock, Download, Inbox, Plus } from "lucide-react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useBranch } from "@/core/branch/branch-context";
 import { usePermissions } from "@/core/permissions/permission-context";
 import { Button } from "@/shared/components/common/Button";
-import { Card } from "@/shared/components/common/Card";
-import { StatCard } from "@/shared/components/cards/StatCard";
 import { ErrorState } from "@/shared/components/feedback/ErrorState";
 import { PageContainer } from "@/shared/components/layout/PageContainer";
 import { PageHeader } from "@/shared/components/layout/PageHeader";
@@ -23,6 +21,7 @@ import {
   SupportPriorityBadge,
   SupportStatusBadge,
 } from "../components/SupportBadges";
+import { CreateSupportTicketModal } from "../components/CreateSupportTicketModal";
 import { supportCategoryLabels } from "../components/supportLabels";
 import {
   useSupportActions,
@@ -42,11 +41,16 @@ const label = (value: string) =>
     .replace(/_/g, " ")
     .replace(/\b\w/g, (character) => character.toUpperCase());
 
-function SupportTicketList() {
+export function SupportTicketList({
+  defaultCreateOpen = false,
+}: {
+  defaultCreateOpen?: boolean;
+}) {
   const navigate = useNavigate();
   const { branches } = useBranch();
   const { hasPermission } = usePermissions();
   const actions = useSupportActions();
+  const [isCreateOpen, setIsCreateOpen] = useState(defaultCreateOpen);
   const [filters, setFilters] = useState<SupportTicketFilters>({
     status: "all",
     priority: "all",
@@ -96,7 +100,9 @@ function SupportTicketList() {
       header: "Ticket",
       sortable: true,
       render: (row) => (
-        <span className="font-semibold text-blue-700">{row.ticketNumber}</span>
+        <span className="inline-flex whitespace-nowrap rounded-lg bg-[#f3e8ff] px-2.5 py-1 font-mono text-xs font-semibold text-[#6d28d9]">
+          {row.ticketNumber}
+        </span>
       ),
     },
     {
@@ -104,7 +110,7 @@ function SupportTicketList() {
       header: "Subject",
       render: (row) => (
         <div className="max-w-72 whitespace-normal">
-          <p className="font-medium text-slate-900">{row.subject}</p>
+          <p className="font-semibold text-slate-900">{row.subject}</p>
           <p className="text-xs text-slate-500">
             {supportCategoryLabels[row.category]}
           </p>
@@ -128,7 +134,7 @@ function SupportTicketList() {
       header: "Super admin",
       render: (row) => (
         <span
-          className={`rounded-full px-2.5 py-1 text-xs font-semibold ${row.sentToSuperAdminAt ? "bg-blue-50 text-blue-700" : "bg-slate-100 text-slate-700"}`}
+          className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${row.sentToSuperAdminAt ? "bg-[#f3e8ff] text-[#6d28d9]" : "bg-slate-100 text-slate-600"}`}
         >
           {row.sentToSuperAdminAt ? "Sent" : "Not sent"}
         </span>
@@ -137,12 +143,27 @@ function SupportTicketList() {
     {
       key: "createdBy",
       header: "Created by",
-      render: (row) => row.createdBy.name,
+      render: (row) => {
+        const name = row.createdBy.name;
+        const initial = name.charAt(0).toUpperCase();
+        return (
+          <div className="flex items-center gap-2 whitespace-nowrap">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#f3e8ff] text-xs font-bold text-[#6d28d9]">
+              {initial}
+            </span>
+            <span className="font-medium text-slate-800">{name}</span>
+          </div>
+        );
+      },
     },
     {
       key: "branchId",
       header: "Branch",
-      render: (row) => branchName(row.branchId),
+      render: (row) => (
+        <span className="whitespace-nowrap font-medium text-slate-700">
+          {branchName(row.branchId)}
+        </span>
+      ),
     },
     {
       key: "createdAt",
@@ -205,6 +226,7 @@ function SupportTicketList() {
             {hasPermission("support.export") && (
               <Button
                 variant="secondary"
+                className="rounded-xl border-slate-200 bg-white font-semibold text-slate-700 shadow-xs hover:border-[#c4b5fd] hover:text-[#6d28d9]"
                 leftIcon={<Download size={16} />}
                 isLoading={actions.isExporting}
                 onClick={() => void exportTickets()}
@@ -213,8 +235,9 @@ function SupportTicketList() {
               </Button>
             )}
             <Button
+              className="bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white shadow-sm hover:from-[#7c3aed] hover:to-[#5b21b6]"
               leftIcon={<Plus size={16} />}
-              onClick={() => navigate("/support/tickets/new")}
+              onClick={() => setIsCreateOpen(true)}
             >
               Create Ticket
             </Button>
@@ -230,24 +253,63 @@ function SupportTicketList() {
       ) : (
         <>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-            <StatCard title="New" value={dashboard.data?.new ?? 0} />
-            <StatCard
-              title="In Progress"
-              value={dashboard.data?.inProgress ?? 0}
-            />
-            <StatCard title="Resolved" value={dashboard.data?.resolved ?? 0} />
-            <StatCard title="Closed" value={dashboard.data?.closed ?? 0} />
-            <StatCard
-              title="High Priority"
-              value={dashboard.data?.highPriority ?? 0}
-              icon={<Headphones size={18} />}
-            />
+            <div className="glass-card flex items-center gap-4 rounded-2xl p-5">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#6d28d9] text-white shadow-sm">
+                <Inbox className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">New</p>
+                <p className="mt-0.5 text-2xl font-bold text-slate-900">{dashboard.data?.new ?? 0}</p>
+              </div>
+            </div>
+            <div className="glass-card flex items-center gap-4 rounded-2xl p-5">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#2563eb] text-white shadow-sm">
+                <Clock className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">In Progress</p>
+                <p className="mt-0.5 text-2xl font-bold text-slate-900">{dashboard.data?.inProgress ?? 0}</p>
+              </div>
+            </div>
+            <div className="glass-card flex items-center gap-4 rounded-2xl p-5">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#00b85c] text-white shadow-sm">
+                <CheckCircle2 className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Resolved</p>
+                <p className="mt-0.5 text-2xl font-bold text-slate-900">{dashboard.data?.resolved ?? 0}</p>
+              </div>
+            </div>
+            <div className="glass-card flex items-center gap-4 rounded-2xl p-5">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-500 text-white shadow-sm">
+                <Archive className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Closed</p>
+                <p className="mt-0.5 text-2xl font-bold text-slate-900">{dashboard.data?.closed ?? 0}</p>
+              </div>
+            </div>
+            <div className="glass-card flex items-center gap-4 rounded-2xl p-5">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-rose-600 text-white shadow-sm">
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">High Priority</p>
+                <p className="mt-0.5 text-2xl font-bold text-slate-900">{dashboard.data?.highPriority ?? 0}</p>
+              </div>
+            </div>
           </div>
-          <Card className="mt-5">
-            <h2 className="font-semibold text-slate-900">
-              Recent ticket activity
-            </h2>
-            <div className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+
+          <div className="glass-card mt-5 rounded-2xl p-5">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#f3e8ff] text-[#6d28d9]">
+                <Activity className="h-4 w-4" />
+              </span>
+              <h2 className="text-base font-semibold text-slate-900">
+                Recent ticket activity
+              </h2>
+            </div>
+            <div className="mt-3.5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
               {dashboard.data?.recentActivity.length ? (
                 dashboard.data.recentActivity.map((activity) => (
                   <button
@@ -256,17 +318,19 @@ function SupportTicketList() {
                     onClick={() =>
                       navigate(`/support/tickets/${activity.ticketId}`)
                     }
-                    className="rounded-lg border border-slate-200 p-3 text-left hover:bg-slate-50"
+                    className="group rounded-xl border border-slate-200/80 bg-white/75 p-3.5 text-left transition hover:border-[#c4b5fd] hover:bg-[#faf5ff]/70"
                   >
-                    <p className="text-sm font-semibold text-blue-700">
-                      {activity.ticketNumber}
-                    </p>
-                    <p className="truncate text-sm text-slate-800">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex rounded-lg bg-[#f3e8ff] px-2 py-0.5 font-mono text-xs font-semibold text-[#6d28d9]">
+                        {activity.ticketNumber}
+                      </span>
+                      <ArrowUpRight className="h-4 w-4 text-slate-400 transition group-hover:text-[#6d28d9]" />
+                    </div>
+                    <p className="mt-2 truncate text-sm font-semibold text-slate-900">
                       {activity.subject}
                     </p>
                     <p className="mt-1 text-xs text-slate-500">
-                      {activity.action} ·{" "}
-                      {formatDateTime(activity.at)}
+                      {activity.action} · {formatDateTime(activity.at)}
                     </p>
                   </button>
                 ))
@@ -274,7 +338,7 @@ function SupportTicketList() {
                 <p className="text-sm text-slate-500">No recent activity.</p>
               )}
             </div>
-          </Card>
+          </div>
         </>
       )}
       <div className="mt-5">
@@ -448,6 +512,13 @@ function SupportTicketList() {
           />
         )}
       </div>
+      <CreateSupportTicketModal
+        isOpen={isCreateOpen}
+        onClose={() => {
+          setIsCreateOpen(false);
+          if (defaultCreateOpen) navigate("/support/tickets");
+        }}
+      />
     </PageContainer>
   );
 }
