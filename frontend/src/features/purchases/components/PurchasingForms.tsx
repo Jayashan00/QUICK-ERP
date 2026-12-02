@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Controller } from "react-hook-form";
 import { useAppForm } from "@/shared/hooks";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Plus, Trash2 } from "lucide-react";
+import { ClipboardList, FileText, Package, Plus, Trash2 } from "lucide-react";
 import { useBranch } from "@/core/branch/branch-context";
 import { branchService } from "@/core/branch/branchService";
 import { usePermissions } from "@/core/permissions/permission-context";
@@ -175,14 +175,20 @@ function Footer({
   label?: string;
 }) {
   return (
-    <>
-      <Button variant="secondary" onClick={onClose} disabled={busy}>
+    <div className="flex w-full flex-wrap justify-end gap-2">
+      <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>
         Cancel
       </Button>
-      <Button type="submit" form={formId} isLoading={busy}>
+      <Button
+        type="submit"
+        form={formId}
+        variant="primary"
+        className="bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white shadow-sm hover:from-[#7c3aed] hover:to-[#5b21b6]"
+        isLoading={busy}
+      >
         {label}
       </Button>
-    </>
+    </div>
   );
 }
 function PurchaseLineEditor({
@@ -210,15 +216,21 @@ function PurchaseLineEditor({
       ),
     );
   return (
-    <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+    <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold text-slate-800">
-          Products and quantities
-        </h3>
+        <div className="flex items-center gap-2.5">
+          <span className="flex size-8 items-center justify-center rounded-xl bg-purple-100 text-[#6d28d9]">
+            <Package size={16} aria-hidden="true" />
+          </span>
+          <h3 className="text-sm font-semibold text-slate-900">
+            Products and quantities
+          </h3>
+        </div>
         <Button
           type="button"
           size="sm"
           variant="secondary"
+          className="rounded-xl border-slate-200 bg-white shadow-2xs hover:bg-purple-50 hover:text-[#6d28d9]"
           leftIcon={<Plus size={14} />}
           onClick={() => onChange([...value, blankLine()])}
         >
@@ -228,7 +240,7 @@ function PurchaseLineEditor({
       {value.map((line, index) => (
         <div
           key={index}
-          className="grid gap-3 rounded-lg bg-white p-3 sm:grid-cols-2 lg:grid-cols-6"
+          className="grid gap-3 rounded-xl border border-slate-200/70 bg-white p-3.5 shadow-2xs sm:grid-cols-2 lg:grid-cols-6"
         >
           <FormField label="Product" className="lg:col-span-2">
             <Select
@@ -482,42 +494,50 @@ export function PurchaseRequestFormModal({
       <form
         id="purchase-request-form"
         onSubmit={submit}
-        className="space-y-4"
+        className="space-y-5"
         noValidate
       >
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <FormField
-            label="Branch"
-            required
-            error={form.formState.errors.branchId?.message}
-          >
-            <Select {...form.register("branchId", { onChange: () => { form.setValue("warehouseId", ""); form.setValue("costCenterId", ""); } })} options={option(branchOptions)} />
-          </FormField>
-          <FormField label="Receiving warehouse" required error={form.formState.errors.warehouseId?.message}>
-            <Select {...form.register("warehouseId")} placeholder="Select warehouse" options={option(warehouses.data ?? [])} />
-          </FormField>
-          <FormField
-            label="Required date"
-            required
-            error={form.formState.errors.requiredDate?.message}
-          >
-            <DatePicker {...form.register("requiredDate")} />
-          </FormField>
-          <FormField label="Cost center" error={form.formState.errors.costCenterId?.message} hint="Optional. Values are maintained in Finance > Cost Centers.">
-            <Select {...form.register("costCenterId")} placeholder="No cost center" options={option(costCenters)} />
-          </FormField>
-          <FormField label="Priority" required error={form.formState.errors.priority?.message}>
-            <Select {...form.register("priority")} options={[
-              { value: "low", label: "Low" },
-              { value: "normal", label: "Normal" },
-              { value: "high", label: "High" },
-              { value: "urgent", label: "Urgent" },
-            ]} />
-          </FormField>
-          <FormField label="Budget reference" error={form.formState.errors.budgetReference?.message}>
-            <TextInput {...form.register("budgetReference")} placeholder="Optional budget or project code" />
-          </FormField>
-        </div>
+        <section className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 sm:p-5">
+          <div className="mb-4 flex items-center gap-2.5">
+            <span className="flex size-8 items-center justify-center rounded-xl bg-purple-100 text-[#6d28d9]">
+              <ClipboardList size={16} aria-hidden="true" />
+            </span>
+            <h3 className="text-sm font-semibold text-slate-900">Request Details</h3>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <FormField
+              label="Branch"
+              required
+              error={form.formState.errors.branchId?.message}
+            >
+              <Select {...form.register("branchId", { onChange: () => { form.setValue("warehouseId", ""); form.setValue("costCenterId", ""); } })} options={option(branchOptions)} />
+            </FormField>
+            <FormField label="Receiving warehouse" required error={form.formState.errors.warehouseId?.message}>
+              <Select {...form.register("warehouseId")} placeholder="Select warehouse" options={option(warehouses.data ?? [])} />
+            </FormField>
+            <FormField
+              label="Required date"
+              required
+              error={form.formState.errors.requiredDate?.message}
+            >
+              <DatePicker {...form.register("requiredDate")} />
+            </FormField>
+            <FormField label="Cost center" error={form.formState.errors.costCenterId?.message} hint="Optional. Values are maintained in Finance > Cost Centers.">
+              <Select {...form.register("costCenterId")} placeholder="No cost center" options={option(costCenters)} />
+            </FormField>
+            <FormField label="Priority" required error={form.formState.errors.priority?.message}>
+              <Select {...form.register("priority")} options={[
+                { value: "low", label: "Low" },
+                { value: "normal", label: "Normal" },
+                { value: "high", label: "High" },
+                { value: "urgent", label: "Urgent" },
+              ]} />
+            </FormField>
+            <FormField label="Budget reference" error={form.formState.errors.budgetReference?.message}>
+              <TextInput {...form.register("budgetReference")} placeholder="Optional budget or project code" />
+            </FormField>
+          </div>
+        </section>
         <Controller
           control={form.control}
           name="items"
@@ -530,16 +550,26 @@ export function PurchaseRequestFormModal({
             />
           )}
         />
-        <FormField
-          label="Reason"
-          required
-          error={form.formState.errors.reason?.message}
-        >
-          <Textarea rows={2} {...form.register("reason")} />
-        </FormField>
-        <FormField label="Notes">
-          <Textarea rows={2} {...form.register("notes")} />
-        </FormField>
+        <section className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 sm:p-5">
+          <div className="mb-3 flex items-center gap-2.5">
+            <span className="flex size-8 items-center justify-center rounded-xl bg-purple-100 text-[#6d28d9]">
+              <FileText size={16} aria-hidden="true" />
+            </span>
+            <h3 className="text-sm font-semibold text-slate-900">Justification &amp; Notes</h3>
+          </div>
+          <div className="space-y-4">
+            <FormField
+              label="Reason"
+              required
+              error={form.formState.errors.reason?.message}
+            >
+              <Textarea rows={2} placeholder="Explain why these items are needed..." {...form.register("reason")} />
+            </FormField>
+            <FormField label="Notes">
+              <Textarea rows={2} placeholder="Additional procurement notes (optional)..." {...form.register("notes")} />
+            </FormField>
+          </div>
+        </section>
       </form>
     </Modal>
   );

@@ -139,14 +139,14 @@ export function SupplierForm({
     <form onSubmit={handleSubmit(handleFormSubmit)} noValidate className="space-y-6">
       {submitError && <FormSubmitError message={submitError} />}
 
-      <Card className="p-6">
+      <Card className="glass-card rounded-2xl p-6">
         <div className="space-y-6">
           {/* Section 1: Supplier Basic Information & Classification */}
           <FormSection
             title="Supplier Information"
             description="Core details identifying the vendor or supplier in your directory."
           >
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <FormField
                 label="Supplier Name"
                 htmlFor="supplier-name"
@@ -457,7 +457,7 @@ export function SupplierForm({
                       id="supplier-terms"
                       required
                       value={field.value || String(initialValues?.paymentTermsDays ?? '')}
-                      onChange={(code, term) => { field.onChange(code); setValue('paymentTermsDays', term.dueDays); }}
+                      onChange={(code, term) => { field.onChange(code); setValue('paymentTermsDays', term?.dueDays); }}
                       error={Boolean(errors.paymentTermCode)}
                     />
                   )}
@@ -646,6 +646,7 @@ export function SupplierForm({
         <Button
           type="submit"
           variant="primary"
+          className="bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white shadow-sm hover:from-[#7c3aed] hover:to-[#5b21b6]"
           isLoading={isPending}
           leftIcon={<Save size={16} />}
         >

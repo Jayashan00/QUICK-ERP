@@ -139,7 +139,7 @@ export function SupplierStatement({ supplier }: SupplierStatementProps) {
   };
 
   return (
-    <Card>
+    <Card className="glass-card rounded-2xl p-6">
       <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-start gap-3">
           <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700">

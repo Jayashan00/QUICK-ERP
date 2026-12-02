@@ -110,7 +110,7 @@ export function SupplierTransactionHistory({ supplier }: SupplierTransactionHist
 
   if (error && !isLoading) {
     return (
-      <Card>
+      <Card className="glass-card rounded-2xl p-6">
         <ErrorState title="Failed to Load Transactions" message={error} />
       </Card>
     );
@@ -120,7 +120,7 @@ export function SupplierTransactionHistory({ supplier }: SupplierTransactionHist
   const totalCredits = transactions.reduce((sum, t) => sum + t.credit, 0);
 
   return (
-    <Card>
+    <Card className="glass-card rounded-2xl p-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <div className="flex size-8 items-center justify-center rounded-lg bg-sky-50 text-sky-600">

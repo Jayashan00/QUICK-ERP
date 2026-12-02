@@ -27,7 +27,7 @@ export function SupplierBalanceSummary({ supplier }: SupplierBalanceSummaryProps
 
   if (isLoading) {
     return (
-      <Card>
+      <Card className="glass-card rounded-2xl p-6">
         <h3 className="mb-4 text-base font-semibold text-slate-900">
           Outstanding Balance
         </h3>
@@ -40,7 +40,7 @@ export function SupplierBalanceSummary({ supplier }: SupplierBalanceSummaryProps
 
   if (error) {
     return (
-      <Card>
+      <Card className="glass-card rounded-2xl p-6">
         <ErrorState title="Failed to Load Balance" message={error} />
       </Card>
     );
@@ -48,7 +48,7 @@ export function SupplierBalanceSummary({ supplier }: SupplierBalanceSummaryProps
 
   if (!balance) {
     return (
-      <Card>
+      <Card className="glass-card rounded-2xl p-6">
         <EmptyState
           title="No Balance Data"
           message="Balance information is not available for this supplier."
@@ -72,9 +72,9 @@ export function SupplierBalanceSummary({ supplier }: SupplierBalanceSummaryProps
         : 'bg-emerald-500';
 
   return (
-    <Card>
-      <div className="mb-5 flex items-center gap-2">
-        <div className="flex size-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+    <Card className="glass-card rounded-2xl p-6">
+      <div className="mb-5 flex items-center gap-2.5">
+        <div className="flex size-8 items-center justify-center rounded-xl bg-purple-100 text-[#6d28d9]">
           <DollarSign size={16} />
         </div>
         <h3 className="text-base font-semibold text-slate-900">

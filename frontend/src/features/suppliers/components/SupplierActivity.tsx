@@ -53,7 +53,7 @@ export function SupplierActivityTimeline({ supplier }: SupplierActivityProps) {
       : activities.filter((a) => a.category === filterCategory);
 
   return (
-    <Card>
+    <Card className="glass-card rounded-2xl p-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h3 className="text-base font-semibold text-slate-900">Activity Timeline</h3>
 

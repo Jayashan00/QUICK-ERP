@@ -136,7 +136,7 @@ export function SupplierNotes({ supplier }: SupplierNotesProps) {
   };
 
   return (
-    <Card className="p-0">
+    <Card className="glass-card rounded-2xl p-0">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-6 py-4">
         <div>

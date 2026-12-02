@@ -26,7 +26,7 @@ export function SupplierPerformance({ supplier }: SupplierPerformanceProps) {
 
   if (isLoading) {
     return (
-      <Card>
+      <Card className="glass-card rounded-2xl p-6">
         <h3 className="mb-4 text-base font-semibold text-slate-900">Supplier performance</h3>
         <div className="flex h-32 items-center justify-center"><LoadingSpinner /></div>
       </Card>
@@ -35,7 +35,7 @@ export function SupplierPerformance({ supplier }: SupplierPerformanceProps) {
 
   if (error) {
     return (
-      <Card>
+      <Card className="glass-card rounded-2xl p-6">
         <ErrorState title="Performance unavailable" message={error} onRetry={() => void refetch()} />
       </Card>
     );
@@ -43,7 +43,7 @@ export function SupplierPerformance({ supplier }: SupplierPerformanceProps) {
 
   if (!performance || performance.purchaseOrderCount === 0) {
     return (
-      <Card>
+      <Card className="glass-card rounded-2xl p-6">
         <h3 className="mb-2 text-base font-semibold text-slate-900">Supplier performance</h3>
         <EmptyState
           title="No purchase order data"
@@ -54,7 +54,7 @@ export function SupplierPerformance({ supplier }: SupplierPerformanceProps) {
   }
 
   return (
-    <Card>
+    <Card className="glass-card rounded-2xl p-6">
       <div className="mb-5">
         <h3 className="text-base font-semibold text-slate-900">Supplier performance</h3>
         <p className="mt-1 text-sm text-slate-500">
