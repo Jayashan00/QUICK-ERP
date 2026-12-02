@@ -1,11 +1,10 @@
 import { useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { TenantLink, useTenantRoute } from "@/core/routing";
-import { Boxes } from "lucide-react";
+import { Boxes, CheckCircle2, DollarSign, Layers, Package } from "lucide-react";
 import { PERMISSIONS } from "@/core/permissions";
 import { useBranch } from "@/core/branch/branch-context";
 import { usePermissions } from "@/core/permissions/permission-context";
-import { StatCard } from "@/shared/components/cards/StatCard";
 import { StatusBadge } from "@/shared/components/common/StatusBadge";
 import { ErrorState } from "@/shared/components/feedback/ErrorState";
 import { Select } from "@/shared/components/forms/Select";
@@ -136,32 +135,34 @@ export function StockBalancesPage() {
       header: "Product / Variant",
       sortable: false,
       render: (row) => (
-        <div>
-          <div className="font-semibold text-slate-900">{row.productName}</div>
-          <div className="text-xs text-slate-500">
-            {row.sku}
-            {row.variantName ? ` · ${row.variantName}` : ""}
+        <div className="flex items-center gap-3">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-purple-100 text-[#6d28d9]">
+            <Package size={18} aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <div className="font-semibold text-slate-900">{row.productName}</div>
+            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+              <span className="rounded-md bg-purple-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#6d28d9]">
+                {row.sku}
+              </span>
+              {row.variantName && <span>· {row.variantName}</span>}
+            </div>
           </div>
         </div>
       ),
     },
     {
-      key: "branchName",
-      header: "Branch",
-      sortable: false,
-      render: (row) => row.branchName,
-    },
-    {
       key: "warehouseName",
-      header: "Warehouse",
+      header: "Warehouse / Location",
       sortable: false,
-      render: (row) => row.warehouseName,
-    },
-    {
-      key: "locationName",
-      header: "Location",
-      sortable: false,
-      render: (row) => row.locationName,
+      render: (row) => (
+        <div>
+          <div className="font-medium text-slate-800">{row.warehouseName}</div>
+          <div className="text-xs text-slate-500">
+            {row.locationName} · {row.branchName}
+          </div>
+        </div>
+      ),
     },
     {
       key: "quantityOnHand",
@@ -267,7 +268,7 @@ export function StockBalancesPage() {
               request={{ kind: "stock-levels", params }}
             />
             <TenantLink
-              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="rounded-xl border border-white/80 bg-white/80 px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-xs backdrop-blur-md hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6d28d9]"
               to="/inventory"
             >
               Inventory overview
@@ -282,36 +283,83 @@ export function StockBalancesPage() {
         />
       ) : (
         <div className="space-y-6">
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard
-              title="Total SKUs"
-              value={levels.data?.summary.trackedProducts ?? 0}
-              icon={<Boxes size={20} />}
-            />
-            <StatCard
-              title="On Hand"
-              value={levels.data?.summary.totalOnHandQuantity ?? 0}
-            />
-            <StatCard
-              title="Available"
-              value={levels.data?.summary.totalAvailableQuantity ?? 0}
-            />
-            <StatCard
-              title="Stock Value"
-              value={currency.formatMoney(
-                levels.data?.summary.totalStockValue ?? 0,
-              )}
-            />
-          </div>
-          <div className="rounded-xl border border-slate-200 bg-white p-4">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="font-semibold text-slate-900">
-                  Stock by {groupBy}
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Shared balance data summarized without duplicated stores.
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+              <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#6d28d9] text-white shadow-sm">
+                <Boxes size={22} aria-hidden="true" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                  Total SKUs
+                </span>
+                <p className="mt-1 text-2xl font-bold text-slate-900">
+                  {levels.data?.summary.trackedProducts ?? 0}
                 </p>
+                <p className="mt-1 text-xs text-slate-500">Tracked catalog items</p>
+              </div>
+            </div>
+
+            <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+              <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#2563eb] text-white shadow-sm">
+                <Package size={22} aria-hidden="true" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                  On Hand
+                </span>
+                <p className="mt-1 text-2xl font-bold text-slate-900">
+                  {levels.data?.summary.totalOnHandQuantity ?? 0}
+                </p>
+                <p className="mt-1 text-xs text-slate-500">Physical units in stock</p>
+              </div>
+            </div>
+
+            <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+              <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#00b85c] text-white shadow-sm">
+                <CheckCircle2 size={22} aria-hidden="true" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                  Available
+                </span>
+                <p className="mt-1 text-2xl font-bold text-slate-900">
+                  {levels.data?.summary.totalAvailableQuantity ?? 0}
+                </p>
+                <p className="mt-1 text-xs text-slate-500">Uncommitted units</p>
+              </div>
+            </div>
+
+            <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+              <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#f97316] text-white shadow-sm">
+                <DollarSign size={22} aria-hidden="true" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                  Stock Value
+                </span>
+                <p className="mt-1 truncate text-xl font-bold text-slate-900">
+                  {currency.formatMoney(
+                    levels.data?.summary.totalStockValue ?? 0,
+                  )}
+                </p>
+                <p className="mt-1 text-xs text-slate-500">Total inventory valuation</p>
+              </div>
+            </div>
+          </div>
+          <div className="glass-card rounded-2xl p-6">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-purple-100 text-[#6d28d9]">
+                  <Layers size={18} aria-hidden="true" />
+                </span>
+                <div>
+                  <h2 className="font-semibold text-slate-900">
+                    Stock by {groupBy}
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Shared balance data summarized without duplicated stores.
+                  </p>
+                </div>
               </div>
               <Select
                 className="w-44"
@@ -331,7 +379,7 @@ export function StockBalancesPage() {
                 <button
                   key={group.id}
                   type="button"
-                  className="rounded-lg border border-slate-200 p-3 text-left transition hover:border-blue-300 hover:bg-blue-50"
+                  className="rounded-xl border border-slate-200/80 bg-white/70 p-4 text-left transition hover:border-purple-300 hover:bg-purple-50/60"
                   onClick={() => {
                     if (groupBy === "branch" && canViewAllBranches) changeBranch(group.id);
                     if (groupBy === "warehouse") changeWarehouse(group.id);

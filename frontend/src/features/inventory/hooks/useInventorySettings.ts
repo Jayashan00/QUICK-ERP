@@ -24,6 +24,14 @@ export function useInventorySettings() {
       return client.invalidateQueries({ queryKey: inventoryKeys.all });
     },
   });
+  const countApprovalMutation = useMutation({
+    mutationFn: (required: boolean) =>
+      inventorySettingsService.setCountApproval(scope, permittedBranchIds, required),
+    onSuccess: (value) => {
+      client.setQueryData(inventoryKeys.settings(scope), value);
+      return client.invalidateQueries({ queryKey: inventoryKeys.all });
+    },
+  });
   return {
     settings: query.data,
     isLoading: query.isLoading,
@@ -31,5 +39,7 @@ export function useInventorySettings() {
     refetch: query.refetch,
     save: mutation.mutateAsync,
     isSaving: mutation.isPending,
+    saveCountApproval: countApprovalMutation.mutateAsync,
+    isSavingCountApproval: countApprovalMutation.isPending,
   };
 }

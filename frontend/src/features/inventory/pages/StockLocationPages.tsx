@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowLeft, Edit, Eye, Plus, Power, Save, Trash2 } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Edit, FileText, MapPin, Package, Plus, Power, Save, Trash2 } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { PERMISSIONS } from "@/core/permissions";
 import { useBranch } from "@/core/branch/branch-context";
 import { usePermissions } from "@/core/permissions/permission-context";
 import { Button } from "@/shared/components/common/Button";
 import { Card } from "@/shared/components/common/Card";
+import { Modal } from "@/shared/components/common/Modal";
 import type { DropdownItem } from "@/shared/components/common/Dropdown";
 import { StatusBadge } from "@/shared/components/common/StatusBadge";
 import { ConfirmDialog } from "@/shared/components/feedback/ConfirmDialog";
@@ -43,6 +44,8 @@ export function StockLocationListPage() {
   const data = useStockLocationList();
   const warehouses = useWarehouseOptions(currentBranch?.id, true);
   const mutations = useStockLocationMutations();
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [editingLocation, setEditingLocation] = useState<StockLocationListItem | null>(null);
   const [confirm, setConfirm] = useState<{
     item: StockLocationListItem;
     action: "delete" | "toggle";
@@ -52,17 +55,24 @@ export function StockLocationListPage() {
       key: "code",
       header: "Code",
       render: (row) => (
-        <span className="font-mono text-xs font-semibold">{row.code}</span>
+        <span className="inline-flex whitespace-nowrap rounded-lg bg-purple-50 px-2.5 py-1 font-mono text-xs font-semibold text-[#6d28d9]">
+          {row.code}
+        </span>
       ),
     },
     {
       key: "name",
       header: "Location",
       render: (row) => (
-        <div>
-          <div className="font-semibold text-slate-900">{row.name}</div>
-          <div className="text-xs text-slate-500">
-            {row.zone ? `Zone ${row.zone}` : (row.type ?? "General")}
+        <div className="flex items-center gap-3">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#7c3aed] text-xs font-bold text-white shadow-2xs">
+            {row.name.charAt(0).toUpperCase()}
+          </span>
+          <div>
+            <div className="font-semibold text-slate-900">{row.name}</div>
+            <div className="text-xs text-slate-500">
+              {row.zone ? `Zone ${row.zone}` : (row.type ?? "General")}
+            </div>
           </div>
         </div>
       ),
@@ -83,19 +93,16 @@ export function StockLocationListPage() {
     },
   ];
   const actions = (row: StockLocationListItem): DropdownItem[] => [
-    {
-      key: "view",
-      label: "View details",
-      icon: <Eye size={14} />,
-      onClick: () => navigate(`/inventory/locations/${row.id}`),
-    },
     ...(hasPermission(PERMISSIONS.INVENTORY.MANAGE_LOCATIONS)
       ? [
           {
             key: "edit",
             label: "Edit",
             icon: <Edit size={14} />,
-            onClick: () => navigate(`/inventory/locations/${row.id}/edit`),
+            onClick: () => {
+              setEditingLocation(row);
+              setIsFormOpen(true);
+            },
           },
           {
             key: "toggle",
@@ -137,6 +144,9 @@ export function StockLocationListPage() {
       );
     }
   };
+  const activeCount = data.locations.filter((l) => l.isActive).length;
+  const totalStockItems = data.locations.reduce((sum, l) => sum + l.stockItemCount, 0);
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -145,14 +155,60 @@ export function StockLocationListPage() {
         actions={
           hasPermission(PERMISSIONS.INVENTORY.MANAGE_LOCATIONS) ? (
             <Button
+              variant="primary"
+              className="rounded-xl bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white shadow-md shadow-purple-500/20 hover:from-[#7c3aed] hover:to-[#5b21b6]"
               leftIcon={<Plus size={16} />}
-              onClick={() => navigate("/inventory/locations/new")}
+              onClick={() => {
+                setEditingLocation(null);
+                setIsFormOpen(true);
+              }}
             >
               Add Location
             </Button>
           ) : undefined
         }
       />
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#6d28d9] text-white shadow-sm">
+            <MapPin size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+              Total Locations
+            </span>
+            <p className="mt-1 text-2xl font-bold text-slate-900">{data.total}</p>
+            <p className="mt-1 text-xs text-slate-500">Configured bins &amp; zones</p>
+          </div>
+        </div>
+
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#00b85c] text-white shadow-sm">
+            <CheckCircle2 size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+              Active
+            </span>
+            <p className="mt-1 text-2xl font-bold text-slate-900">{activeCount}</p>
+            <p className="mt-1 text-xs text-slate-500">Available on page</p>
+          </div>
+        </div>
+
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#2563eb] text-white shadow-sm">
+            <Package size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+              Stock Items
+            </span>
+            <p className="mt-1 text-2xl font-bold text-slate-900">{totalStockItems}</p>
+            <p className="mt-1 text-xs text-slate-500">Stored across locations</p>
+          </div>
+        </div>
+      </div>
       {data.error ? (
         <ErrorState message={data.error} onRetry={() => void data.refetch()} />
       ) : (
@@ -252,7 +308,172 @@ export function StockLocationListPage() {
         onConfirm={() => void execute()}
         onCancel={() => setConfirm(null)}
       />
+      <StockLocationFormModal
+        isOpen={isFormOpen}
+        onClose={() => {
+          setIsFormOpen(false);
+          setEditingLocation(null);
+        }}
+        initial={editingLocation ?? undefined}
+      />
     </div>
+  );
+}
+
+function StockLocationFormModal({
+  isOpen,
+  onClose,
+  initial,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  initial?: StockLocationListItem;
+}) {
+  const { currentBranch } = useBranch();
+  const warehouses = useWarehouseOptions(currentBranch?.id, true);
+  const mutations = useStockLocationMutations();
+  const {
+    register,
+    control,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm<StockLocationFormValues>({
+    resolver: zodResolver(stockLocationSchema),
+    values: {
+      name: initial?.name ?? "",
+      code: initial?.code ?? "",
+      warehouseId: initial?.warehouseId ?? "",
+      type: initial?.type ?? "storage",
+      zone: initial?.zone ?? "",
+      description: initial?.description ?? "",
+      isActive: initial?.isActive ?? true,
+    },
+  });
+
+  const submit = async (values: StockLocationFormValues) => {
+    try {
+      if (initial) {
+        await mutations.update(initial.id, values);
+      } else {
+        await mutations.create(values);
+      }
+      appToast.success(`Stock location ${initial ? "updated" : "created"}.`);
+      reset();
+      onClose();
+    } catch (error) {
+      appToast.error(
+        error instanceof Error
+          ? error.message
+          : "Unable to save stock location.",
+      );
+    }
+  };
+
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={mutations.isSaving ? () => undefined : onClose}
+      title={initial ? `Edit Location: ${initial.name}` : "New Stock Location"}
+      maxWidth="720px"
+      footer={
+        <div className="flex w-full flex-wrap justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={onClose} disabled={mutations.isSaving}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            form="stock-location-modal-form"
+            variant="primary"
+            className="bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white shadow-sm hover:from-[#7c3aed] hover:to-[#5b21b6]"
+            isLoading={mutations.isSaving}
+          >
+            {initial ? "Save Changes" : "Create Location"}
+          </Button>
+        </div>
+      }
+    >
+      <form id="stock-location-modal-form" className="space-y-5" onSubmit={handleSubmit(submit)}>
+        <section className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 sm:p-5">
+          <div className="mb-4 flex items-center gap-2.5">
+            <span className="flex size-8 items-center justify-center rounded-xl bg-purple-100 text-[#6d28d9]">
+              <MapPin size={16} aria-hidden="true" />
+            </span>
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">Location Details</h3>
+              <p className="text-xs text-slate-500">
+                Configure a warehouse bin, area, shelf, or operating zone.
+              </p>
+            </div>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormField label="Location Name" required error={errors.name?.message}>
+              <TextInput {...register("name")} placeholder="e.g. Main Storage" />
+            </FormField>
+            <FormField label="Location Code" required error={errors.code?.message}>
+              <TextInput {...register("code")} placeholder="e.g. A-01" />
+            </FormField>
+            <FormField label="Warehouse" required error={errors.warehouseId?.message}>
+              <Select
+                {...register("warehouseId")}
+                options={[
+                  { value: "", label: "Select warehouse" },
+                  ...(warehouses.data ?? []).map((item) => ({
+                    value: item.id,
+                    label: item.name,
+                  })),
+                ]}
+              />
+            </FormField>
+            <FormField label="Type">
+              <Select
+                {...register("type")}
+                options={[
+                  { value: "storage", label: "Storage" },
+                  { value: "receiving", label: "Receiving" },
+                  { value: "dispatch", label: "Dispatch" },
+                  { value: "shelf", label: "Shelf / Bin" },
+                  { value: "returns", label: "Returns" },
+                  { value: "other", label: "Other" },
+                ]}
+              />
+            </FormField>
+            <FormField label="Zone" error={errors.zone?.message}>
+              <TextInput placeholder="Optional zone name" {...register("zone")} />
+            </FormField>
+            <div className="flex items-end pb-2">
+              <Controller
+                name="isActive"
+                control={control}
+                render={({ field }) => (
+                  <Switch
+                    label="Active"
+                    checked={field.value}
+                    onChange={(event) => field.onChange(event.target.checked)}
+                  />
+                )}
+              />
+            </div>
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 sm:p-5">
+          <div className="mb-3 flex items-center gap-2.5">
+            <span className="flex size-8 items-center justify-center rounded-xl bg-purple-100 text-[#6d28d9]">
+              <FileText size={16} aria-hidden="true" />
+            </span>
+            <h3 className="text-sm font-semibold text-slate-900">Description</h3>
+          </div>
+          <FormField label="Location Description" error={errors.description?.message}>
+            <Textarea
+              rows={3}
+              placeholder="Optional notes on capacity or handling..."
+              {...register("description")}
+            />
+          </FormField>
+        </section>
+      </form>
+    </Modal>
   );
 }
 
@@ -414,6 +635,7 @@ export function StockLocationDetailPage() {
   const { hasPermission } = usePermissions();
   const detail = useStockLocation(id);
   const mutations = useStockLocationMutations();
+  const [isEditOpen, setIsEditOpen] = useState(false);
   const [confirm, setConfirm] = useState<"delete" | "toggle" | null>(null);
   if (detail.isLoading) return <LoadingSpinner />;
   if (!detail.data || detail.error)
@@ -453,11 +675,10 @@ export function StockLocationDetailPage() {
             {hasPermission(PERMISSIONS.INVENTORY.MANAGE_LOCATIONS) && (
               <>
                 <Button
-                  variant="secondary"
+                  variant="primary"
+                  className="rounded-xl bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white shadow-sm hover:from-[#7c3aed] hover:to-[#5b21b6]"
                   leftIcon={<Edit size={16} />}
-                  onClick={() =>
-                    navigate(`/inventory/locations/${item.id}/edit`)
-                  }
+                  onClick={() => setIsEditOpen(true)}
                 >
                   Edit
                 </Button>
@@ -483,7 +704,7 @@ export function StockLocationDetailPage() {
           </div>
         }
       />
-      <Card>
+      <Card className="glass-card rounded-2xl p-6">
         <dl className="grid gap-5 sm:grid-cols-2">
           <div>
             <dt className="text-xs text-slate-500">Status</dt>
@@ -528,6 +749,11 @@ export function StockLocationDetailPage() {
         isLoading={mutations.isSaving || mutations.isDeleting}
         onConfirm={() => void execute()}
         onCancel={() => setConfirm(null)}
+      />
+      <StockLocationFormModal
+        isOpen={isEditOpen}
+        onClose={() => setIsEditOpen(false)}
+        initial={item}
       />
     </div>
   );
