@@ -5,11 +5,13 @@ import { isPermissionInScope } from '../src/core/permissions/permissionScope';
 import { productFormSchema } from '../src/features/products/schemas/productSchema';
 import { brandFormSchema, categoryFormSchema, uomFormSchema } from '../src/features/products/schemas/masterDataSchemas';
 import { productService } from '../src/features/products/services/productService';
-import { buildProductImportTemplateCsv, productImportColumns, productImportService } from '../src/features/products/services/productImportService';
+import { buildProductImportTemplateCsv, buildProductImportTemplateWorkbook, productImportColumns, productImportService } from '../src/features/products/services/productImportService';
 import { productHandoffService } from '../src/features/products/services/productHandoffService';
 import { categoryService } from '../src/features/products/services/categoryService';
 import { brandService } from '../src/features/products/services/brandService';
 import { uomService } from '../src/features/products/services/uomService';
+import { warehouseService } from '../src/features/inventory/services/warehouseService';
+import { stockLocationService } from '../src/features/inventory/services/stockLocationService';
 
 const mainScope = { tenantId: 'tenant-001', branchId: 'branch-001' };
 const otherScope = { tenantId: 'tenant-002', branchId: 'branch-201' };
@@ -109,6 +111,26 @@ assert(importHeaders.includes('brand'));
 assert(importHeaders.includes('taxCode'));
 assert(importHeaders.includes('minStockLevel'));
 assert(importHeaders.includes('trackBySerialNumber'));
+assert(importHeaders.includes('openingQuantity'));
+assert(importHeaders.includes('openingLocation'));
+const tenantTemplate = XLSX.read(await buildProductImportTemplateWorkbook(mainScope.tenantId, [mainScope.branchId]), { type: 'array' });
+assert.deepEqual(tenantTemplate.SheetNames, ['Products', 'Tenant References', 'Guide']);
+const tenantReferences = XLSX.utils.sheet_to_json<string[]>(tenantTemplate.Sheets['Tenant References'], { header: 1 });
+const activeCategoryCode = (await categoryService.getOptions(mainScope.tenantId))[0].code;
+const activeUomCode = (await uomService.getOptions(mainScope.tenantId))[0].code;
+assert(tenantReferences.some((row) => row.some((cell) => String(cell).includes(`${activeCategoryCode} |`))));
+assert(tenantReferences.some((row) => row.some((cell) => String(cell).includes(`${activeUomCode} |`))));
+const freshCategory = await categoryService.create(mainScope.tenantId, { ...categoryValues, name: 'QA Fresh Import Category', sortOrder: 97 });
+const freshBrand = await brandService.create(mainScope.tenantId, { ...brandValues, name: 'QA Fresh Import Brand' });
+const freshUom = await uomService.create(mainScope.tenantId, { ...uomValues, name: 'QA Fresh Import Unit', symbol: 'qfi' });
+const refreshedTemplate = XLSX.read(await buildProductImportTemplateWorkbook(mainScope.tenantId, [mainScope.branchId]), { type: 'array' });
+const refreshedReferences = XLSX.utils.sheet_to_json<string[]>(refreshedTemplate.Sheets['Tenant References'], { header: 1 }).flat().map(String);
+assert(refreshedReferences.some((cell) => cell.includes(`${freshCategory.code} | ${freshCategory.name}`)));
+assert(refreshedReferences.some((cell) => cell.includes(`${freshBrand.code} | ${freshBrand.name}`)));
+assert(refreshedReferences.some((cell) => cell.includes(`${freshUom.code} | ${freshUom.name}`)));
+await categoryService.remove(mainScope.tenantId, freshCategory.id);
+await brandService.remove(mainScope.tenantId, freshBrand.id);
+await uomService.remove(mainScope.tenantId, freshUom.id);
 const importFile = new File([importTemplate], 'product-service-template.csv', { type: 'text/csv' });
 const importMapping = Object.fromEntries(productImportColumns.map((column) => [column.key, column.key]));
 const importPreview = await productImportService.preview(mainScope.tenantId, importFile, importMapping);
@@ -129,6 +151,27 @@ for (const [extension, bookType] of [['xlsx', 'xlsx'], ['xls', 'biff8']] as cons
   assert.equal(workbookPreview.length, 2);
   assert(workbookPreview.every((row) => row.status === 'valid'));
 }
+
+const warehouse = (await warehouseService.options(mainScope.tenantId, [mainScope.branchId], mainScope.branchId))[0];
+const location = (await stockLocationService.options(mainScope.tenantId, [mainScope.branchId], warehouse.id))[0];
+assert(warehouse && location);
+const openingCells = importHeaders.map((field) => ({
+  ...Object.fromEntries(importHeaders.map((header, index) => [header, importTemplateLines[1].split(',')[index] ?? ''])),
+  name: 'QA Imported Opening Stock', barcode: '', openingQuantity: '4', openingBranch: mainScope.branchId,
+  openingWarehouse: warehouse.id, openingLocation: location.id,
+})[field] ?? '');
+const openingFile = new File([[importHeaders.join(','), openingCells.join(',')].join('\n')], 'opening-product.csv', { type: 'text/csv' });
+const deniedOpening = await productImportService.preview(mainScope.tenantId, openingFile, importMapping, [mainScope.branchId], false);
+assert.equal(deniedOpening[0].status, 'failed');
+assert(deniedOpening[0].errors.some((error) => error.message.includes('permissions')));
+const allowedOpening = await productImportService.preview(mainScope.tenantId, openingFile, importMapping, [mainScope.branchId], true);
+assert.equal(allowedOpening[0].status, 'valid');
+let openingRecorded = false;
+const openingSummary = await productImportService.importRows(mainScope.tenantId, allowedOpening, async (id, stock) => {
+  openingRecorded = Boolean(id && stock.quantity === 4 && stock.locationId === location.id);
+}, [mainScope.branchId]);
+assert.equal(openingSummary.validRows, 1);
+assert(openingRecorded);
 
 const normalizedService = await productService.create(mainScope.tenantId, {
   ...validProduct,

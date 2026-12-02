@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Edit, Eye, Plus, Trash2 } from 'lucide-react';
+import { CheckCircle2, Edit, Layers, Plus, Trash2, XCircle } from 'lucide-react';
 import { Button } from '@/shared/components/common/Button';
 import { Card } from '@/shared/components/common/Card';
 import type { DropdownItem } from '@/shared/components/common/Dropdown';
@@ -71,8 +71,11 @@ export function MasterDataPage<T extends MasterRecord>({
   const [deleting, setDeleting] = useState<T | null>(null);
   const closeForm = () => setEditing(undefined);
 
+  const activeCount = data.records.filter((r) => r.isActive).length;
+  const inactiveCount = data.records.filter((r) => !r.isActive).length;
+
   const actions = (item: T): DropdownItem[] => {
-    const result: DropdownItem[] = [{ key: 'view', label: 'View Details', icon: <Eye size={14} />, onClick: () => setViewing(item) }];
+    const result: DropdownItem[] = [];
     if (canEdit) result.push({ key: 'edit', label: `Edit ${singular}`, icon: <Edit size={14} />, onClick: () => setEditing(item) });
     if (canDelete) result.push({ key: 'delete', label: `Delete ${singular}`, icon: <Trash2 size={14} />, danger: true, onClick: () => setDeleting(item) });
     return result;
@@ -83,10 +86,63 @@ export function MasterDataPage<T extends MasterRecord>({
       <PageHeader
         title={title}
         description={description}
-        actions={canCreate ? <Button leftIcon={<Plus size={16} />} onClick={() => setEditing(null)}>Add {singular}</Button> : undefined}
+        actions={
+          canCreate ? (
+            <Button
+              variant="primary"
+              className="rounded-xl bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white shadow-md shadow-purple-500/20 hover:from-[#7c3aed] hover:to-[#5b21b6]"
+              leftIcon={<Plus size={16} />}
+              onClick={() => setEditing(null)}
+            >
+              Add {singular}
+            </Button>
+          ) : undefined
+        }
       />
+
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#6d28d9] text-white shadow-sm">
+            <Layers size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+              Total {title}
+            </span>
+            <p className="mt-1 text-2xl font-bold text-slate-900">{data.total}</p>
+            <p className="mt-1 text-xs text-slate-500">Configured records</p>
+          </div>
+        </div>
+
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#00b85c] text-white shadow-sm">
+            <CheckCircle2 size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+              Active
+            </span>
+            <p className="mt-1 text-2xl font-bold text-slate-900">{activeCount}</p>
+            <p className="mt-1 text-xs text-slate-500">Available on current page</p>
+          </div>
+        </div>
+
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-slate-600 text-white shadow-sm">
+            <XCircle size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+              Inactive
+            </span>
+            <p className="mt-1 text-2xl font-bold text-slate-900">{inactiveCount}</p>
+            <p className="mt-1 text-xs text-slate-500">Disabled on current page</p>
+          </div>
+        </div>
+      </div>
+
       {data.error ? (
-        <Card className="p-0"><ErrorState message={data.error} onRetry={() => void data.refetch()} /></Card>
+        <Card className="glass-card rounded-2xl p-0"><ErrorState message={data.error} onRetry={() => void data.refetch()} /></Card>
       ) : (
         <DataTable
           columns={columns}
@@ -124,11 +180,33 @@ export function MasterDataPage<T extends MasterRecord>({
         footer={
           <>
             <Button variant="secondary" onClick={() => setViewing(null)}>Close</Button>
-            {canEdit && viewing && <Button leftIcon={<Edit size={15} />} onClick={() => { setEditing(viewing); setViewing(null); }}>Edit {singular}</Button>}
+            {canEdit && viewing && (
+              <Button
+                variant="primary"
+                className="bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white shadow-sm hover:from-[#7c3aed] hover:to-[#5b21b6]"
+                leftIcon={<Edit size={15} />}
+                onClick={() => { setEditing(viewing); setViewing(null); }}
+              >
+                Edit {singular}
+              </Button>
+            )}
           </>
         }
       >
-        {viewing && <><div className="mb-4 flex items-start justify-between gap-3"><div><h3 className="font-semibold text-slate-900">{viewing.name}</h3><p className="mt-1 font-mono text-xs text-slate-500">{viewing.code}</p></div><StatusBadge status={viewing.isActive ? 'active' : 'inactive'} /></div>{renderDetails(viewing)}</>}
+        {viewing && (
+          <>
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div>
+                <h3 className="font-semibold text-slate-900">{viewing.name}</h3>
+                <span className="mt-1 inline-flex rounded-lg bg-purple-50 px-2 py-0.5 font-mono text-xs font-semibold text-[#6d28d9]">
+                  {viewing.code}
+                </span>
+              </div>
+              <StatusBadge status={viewing.isActive ? 'active' : 'inactive'} />
+            </div>
+            {renderDetails(viewing)}
+          </>
+        )}
       </Modal>
       <ConfirmDialog
         isOpen={Boolean(deleting)}

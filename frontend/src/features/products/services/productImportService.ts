@@ -1,7 +1,14 @@
 import { getTenantTaxRates, isSalesTaxApplicable } from '@/features/settings/finance/tax';
 import type { ImportColumnDefinition, ImportFieldMapping, ImportPreviewRow, ImportRowError, ImportSummary } from '@/shared/types/import-record';
 import * as XLSX from 'xlsx';
+import { branchService } from '@/core/branch/branchService';
+import { openingStockSchema, type OpeningStockFormValues } from '@/features/inventory/schemas/inventorySchemas';
+import { warehouseService } from '@/features/inventory/services/warehouseService';
+import { stockLocationService } from '@/features/inventory/services/stockLocationService';
 import { productFormSchema, type ProductFormValues } from '../schemas/productSchema';
+import { categoryService } from './categoryService';
+import { brandService } from './brandService';
+import { uomService } from './uomService';
 import { masterDataStore } from './masterDataStore';
 import { productService } from './productService';
 import { productStore } from './productStore';
@@ -35,6 +42,14 @@ export const productImportColumns: ImportColumnDefinition[] = [
   { key: 'trackByBatch', label: 'Track by Batch' },
   { key: 'trackBySerialNumber', label: 'Track by Serial Number' },
   { key: 'trackExpiry', label: 'Track Expiry' },
+  { key: 'openingQuantity', label: 'Opening Stock Quantity' },
+  { key: 'openingBranch', label: 'Opening Stock Branch' },
+  { key: 'openingWarehouse', label: 'Opening Stock Warehouse' },
+  { key: 'openingLocation', label: 'Opening Stock Location' },
+  { key: 'openingBatch', label: 'Opening Batch Reference' },
+  { key: 'openingExpiry', label: 'Opening Expiry Date (YYYY-MM-DD)' },
+  { key: 'openingSerials', label: 'Opening Serial Numbers (semicolon separated)' },
+  { key: 'openingNotes', label: 'Opening Stock Notes' },
 ];
 
 const sourceColumns = productImportColumns.map((column) => column.key);
@@ -62,6 +77,47 @@ export function buildProductImportTemplateCsv() {
   return [sourceColumns, ...templateRows.map((row) => sourceColumns.map((column) => row[column] ?? ''))]
     .map((row) => row.map(escapeCsv).join(','))
     .join('\r\n');
+}
+
+export async function buildProductImportTemplateWorkbook(tenantId: string, permittedBranchIds: string[]) {
+  requireTenant(tenantId);
+  const [categories, brands, uoms, branches, warehouses, locations] = await Promise.all([
+    categoryService.getOptions(tenantId), brandService.getOptions(tenantId), uomService.getOptions(tenantId),
+    branchService.getAllBranches(tenantId), warehouseService.options(tenantId, permittedBranchIds),
+    stockLocationService.options(tenantId, permittedBranchIds),
+  ]);
+  const activeBranches = branches.filter((branch) => branch.isActive && permittedBranchIds.includes(branch.id));
+  const workbook = XLSX.utils.book_new();
+  const sampleRows = templateRows.map((row) => ({ ...row }));
+  sampleRows[0].category = categories[0]?.code ?? '';
+  sampleRows[0].brand = brands[0]?.code ?? '';
+  sampleRows[0].uom = uoms[0]?.code ?? '';
+  sampleRows[1].category = categories.find((item) => /service/i.test(item.name))?.code ?? categories[0]?.code ?? '';
+  const sheet = XLSX.utils.aoa_to_sheet([sourceColumns, ...sampleRows.map((row) => sourceColumns.map((column) => row[column] ?? ''))]);
+  sheet['!cols'] = sourceColumns.map((column) => ({ wch: Math.max(17, Math.min(38, column.length + 3)) }));
+  XLSX.utils.book_append_sheet(workbook, sheet, 'Products');
+  const references = [
+    ['Category', ...categories.map((item) => `${item.code} | ${item.name}`)],
+    ['Brand', ...brands.map((item) => `${item.code} | ${item.name}`)],
+    ['Unit of Measure', ...uoms.map((item) => `${item.code} | ${item.name}`)],
+    ['Branch', ...activeBranches.map((item) => `${item.id} | ${item.name}`)],
+    ['Warehouse', ...warehouses.map((item) => `${item.id} | ${item.name} | ${item.branchId}`)],
+    ['Stock Location', ...locations.map((item) => `${item.id} | ${item.name} | ${item.warehouseId}`)],
+  ];
+  const referenceSheet = XLSX.utils.aoa_to_sheet(Array.from({ length: Math.max(...references.map((column) => column.length)) }, (_, row) => references.map((column) => column[row] ?? '')));
+  referenceSheet['!cols'] = references.map(() => ({ wch: 48 }));
+  XLSX.utils.book_append_sheet(workbook, referenceSheet, 'Tenant References');
+  const guide = XLSX.utils.aoa_to_sheet([
+    ['Field', 'How to fill it'],
+    ['Category / Brand / UOM', 'Use the code, exact name, or ID from Tenant References.'],
+    ['Opening Stock', 'Optional for tracked goods. Enter a positive quantity and branch, warehouse, and location. Requires stock adjustment and approval permissions.'],
+    ['Opening references', 'Use the ID from Tenant References for branch, warehouse, and location.'],
+    ['Serial numbers', 'Separate serial numbers with semicolons; provide one per opening unit when serial tracking is enabled.'],
+    ['Example rows', 'Replace or remove the example product and service before importing.'],
+  ]);
+  guide['!cols'] = [{ wch: 26 }, { wch: 110 }];
+  XLSX.utils.book_append_sheet(workbook, guide, 'Guide');
+  return XLSX.write(workbook, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer;
 }
 
 function requireTenant(tenantId: string) {
@@ -179,6 +235,53 @@ function addError(errors: ImportRowError[], field: string, message: string) {
   if (!errors.some((error) => error.field === field && error.message === message)) errors.push({ field, message });
 }
 
+function hasOpeningStock(values: Record<string, string>) {
+  return ['openingQuantity', 'openingBranch', 'openingWarehouse', 'openingLocation', 'openingBatch', 'openingExpiry', 'openingSerials', 'openingNotes']
+    .some((field) => Boolean(values[field]?.trim()));
+}
+
+function openingValues(values: Record<string, string>, references: Awaited<ReturnType<typeof loadOpeningReferences>>) {
+  const branch = references.branches.find((item) => [item.id, item.name].some((candidate) => normalized(candidate) === normalized(values.openingBranch)));
+  const warehouse = references.warehouses.find((item) => [item.id, item.code, item.name].some((candidate) => normalized(candidate) === normalized(values.openingWarehouse)));
+  const location = references.locations.find((item) => [item.id, item.code, item.name].some((candidate) => normalized(candidate) === normalized(values.openingLocation)));
+  const stock: OpeningStockFormValues = {
+    branchId: branch?.id ?? '', warehouseId: warehouse?.id ?? '', locationId: location?.id ?? '',
+    quantity: Number(values.openingQuantity), batchReference: values.openingBatch?.trim() || undefined,
+    expiryDate: values.openingExpiry?.trim() || undefined,
+    serialReferences: (values.openingSerials ?? '').split(/[;\n]+/).map((item) => item.trim()).filter(Boolean),
+    notes: values.openingNotes?.trim() || undefined,
+  };
+  return { stock, branch, warehouse, location };
+}
+
+async function loadOpeningReferences(tenantId: string, permittedBranchIds: string[]) {
+  const [branches, warehouses, locations] = await Promise.all([
+    branchService.getAllBranches(tenantId), warehouseService.options(tenantId, permittedBranchIds),
+    stockLocationService.options(tenantId, permittedBranchIds),
+  ]);
+  return {
+    branches: branches.filter((item) => item.isActive && permittedBranchIds.includes(item.id)), warehouses, locations,
+  };
+}
+
+function validateOpeningStock(values: Record<string, string>, product: ProductFormValues, references: Awaited<ReturnType<typeof loadOpeningReferences>>, canRecord: boolean, errors: ImportRowError[]) {
+  if (!hasOpeningStock(values)) return;
+  if (!canRecord) addError(errors, 'openingQuantity', 'Stock adjustment and approval permissions are required for opening stock.');
+  if (product.type === 'service' || !product.trackInventory) addError(errors, 'openingQuantity', 'Opening stock requires an inventory-tracked product.');
+  if (!values.openingQuantity?.trim()) addError(errors, 'openingQuantity', 'Opening quantity is required.');
+  const { stock, branch, warehouse, location } = openingValues(values, references);
+  const parsed = openingStockSchema.safeParse(stock);
+  if (!parsed.success) parsed.error.issues.forEach((issue) => addError(errors, `opening.${String(issue.path[0] ?? 'quantity')}`, issue.message));
+  if (!branch) addError(errors, 'openingBranch', 'Select an active permitted branch from Tenant References.');
+  if (!warehouse || warehouse.branchId !== branch?.id) addError(errors, 'openingWarehouse', 'Select an active warehouse in the opening branch.');
+  if (!location || location.warehouseId !== warehouse?.id || location.branchId !== branch?.id) addError(errors, 'openingLocation', 'Select an active location in the opening warehouse.');
+  if (product.trackByBatch && !stock.batchReference) addError(errors, 'openingBatch', 'Batch reference is required for this product.');
+  if (product.trackExpiry && !stock.expiryDate) addError(errors, 'openingExpiry', 'Expiry date is required for this product.');
+  if (stock.expiryDate && (!/^\d{4}-\d{2}-\d{2}$/.test(stock.expiryDate) || stock.expiryDate < new Date().toISOString().slice(0, 10))) addError(errors, 'openingExpiry', 'Enter a valid current or future date in YYYY-MM-DD format.');
+  if (product.trackBySerialNumber && (!Number.isInteger(stock.quantity) || stock.serialReferences.length !== stock.quantity)) addError(errors, 'openingSerials', 'Enter one serial number per opening unit.');
+  if (new Set(stock.serialReferences).size !== stock.serialReferences.length) addError(errors, 'openingSerials', 'Serial numbers must be unique.');
+}
+
 export const productImportService = {
   async prepareFile(file: File) {
     if (file.size > 5 * 1024 * 1024) throw new Error('Import files must be 5 MB or smaller.');
@@ -187,10 +290,11 @@ export const productImportService = {
     const result = await readRows(file); return { sourceColumns: result.headers };
   },
 
-  async preview(tenantId: string, file: File, mapping: ImportFieldMapping): Promise<ImportPreviewRow[]> {
+  async preview(tenantId: string, file: File, mapping: ImportFieldMapping, permittedBranchIds: string[] = [], canRecordOpeningStock = false): Promise<ImportPreviewRow[]> {
     requireTenant(tenantId);
     const { rows } = await readRows(file);
     const taxes = await getTenantTaxRates(tenantId);
+    const references = await loadOpeningReferences(tenantId, permittedBranchIds);
     const seenBarcode = new Set<string>();
     return rows.map((raw, index) => {
       const values = mapped(raw, mapping); const errors: ImportRowError[] = [];
@@ -206,8 +310,10 @@ export const productImportService = {
       ['pricesIncludeTax', 'isSellable', 'isPurchasable', 'trackInventory', 'allowNegativeStock', 'trackByBatch', 'trackBySerialNumber', 'trackExpiry'].forEach((field) => {
         if (!isBooleanValue(values[field])) addError(errors, field, 'Use true/false, yes/no or 1/0.');
       });
-      const parsed = productFormSchema.safeParse(toProductValues(tenantId, values));
+      const product = toProductValues(tenantId, values);
+      const parsed = productFormSchema.safeParse(product);
       if (!parsed.success) parsed.error.issues.forEach((issue) => addError(errors, String(issue.path[0] ?? 'row'), issue.message));
+      validateOpeningStock(values, product, references, canRecordOpeningStock, errors);
       if (barcode && (productStore.all().some((item) => item.tenantId === tenantId && item.barcode?.toLocaleLowerCase() === barcode) || productVariantStore.all().some((item) => item.tenantId === tenantId && item.barcode?.toLocaleLowerCase() === barcode))) addError(errors, 'barcode', 'Barcode already exists in this tenant.');
       const duplicateInFile = Boolean(barcode && seenBarcode.has(barcode));
       if (barcode) seenBarcode.add(barcode);
@@ -216,11 +322,23 @@ export const productImportService = {
     });
   },
 
-  async importRows(tenantId: string, rows: ImportPreviewRow[]): Promise<ImportSummary> {
+  async importRows(tenantId: string, rows: ImportPreviewRow[], recordOpeningStock?: (productId: string, stock: OpeningStockFormValues) => Promise<unknown>, permittedBranchIds: string[] = []): Promise<ImportSummary> {
     requireTenant(tenantId);
+    const references = await loadOpeningReferences(tenantId, permittedBranchIds);
     let imported = 0; let failed = rows.filter((row) => row.status === 'failed').length; const skipped = rows.filter((row) => row.status === 'skipped').length;
     for (const row of rows.filter((item) => item.status === 'valid')) {
-      try { await productService.create(tenantId, toProductValues(tenantId, row.values)); imported += 1; }
+      try {
+        const product = toProductValues(tenantId, row.values);
+        const errors: ImportRowError[] = [];
+        validateOpeningStock(row.values, product, references, Boolean(recordOpeningStock), errors);
+        if (errors.length) throw new Error(errors.map((error) => error.message).join(' '));
+        const created = await productService.create(tenantId, product);
+        if (hasOpeningStock(row.values)) {
+          try { await recordOpeningStock!(created.id, openingValues(row.values, references).stock); }
+          catch (error) { await productService.remove(tenantId, created.id); throw error; }
+        }
+        imported += 1;
+      }
       catch { failed += 1; }
     }
     return { totalRows: rows.length, validRows: imported, skippedRows: skipped, failedRows: failed };

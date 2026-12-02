@@ -4,6 +4,7 @@ export * from './pages/ProductDetailPage';
 export * from './pages/ProductMasterDataPages';
 export * from './pages/ProductImportPage';
 export * from './components/ProductForm';
+export * from './components/ProductFormModal';
 export * from './components/ProductOverview';
 export * from './components/ProductImagesSection';
 export * from './components/ProductDocumentsSection';

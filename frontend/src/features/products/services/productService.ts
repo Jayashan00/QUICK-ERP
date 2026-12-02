@@ -563,6 +563,20 @@ export const productService = {
     return { ...updated, priceTiers: updated.priceTiers.map((tier) => ({ ...tier })) };
   },
 
+  async activateAll(tenantId: string): Promise<number> {
+    await wait(180);
+    requireTenantId(tenantId);
+    const updates = productStore.all()
+      .map((product, index) => ({ product, index }))
+      .filter(({ product }) => product.tenantId === tenantId && (product.status === 'draft' || product.status === 'inactive'))
+      .map(({ product, index }) => ({
+        index,
+        product: productSchema.parse({ ...product, status: 'active', updatedAt: new Date().toISOString() }),
+      }));
+    for (const { index, product } of updates) productStore.replace(index, product);
+    return updates.length;
+  },
+
   async archive(tenantId: string, id: string): Promise<Product> {
     await wait(180);
     requireTenantId(tenantId);

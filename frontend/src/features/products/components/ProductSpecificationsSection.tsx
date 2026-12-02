@@ -107,7 +107,7 @@ export function ProductSpecificationsSection({ productId, canManage }: ProductSp
   };
 
   return (
-    <Card>
+    <Card className="glass-card rounded-2xl p-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div><h2 className="text-base font-semibold text-slate-900">Product Specifications</h2><p className="mt-1 text-sm text-slate-500">Flexible tenant-level product details grouped for clear reference.</p></div>
         {canManage && <Button type="button" leftIcon={<Plus size={16} />} onClick={() => setEditing(null)}>Add Specification</Button>}

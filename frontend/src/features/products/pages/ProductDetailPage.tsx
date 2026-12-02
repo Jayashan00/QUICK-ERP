@@ -16,6 +16,7 @@ import { PageHeader } from '@/shared/components/layout/PageHeader';
 import { formatDate } from '@/shared/utils/formatters';
 import { appToast } from '@/shared/utils/toast';
 import { ProductOverview } from '../components/ProductOverview';
+import { ProductFormModal } from '../components/ProductFormModal';
 import { ProductPageSkeleton } from '../components/ProductLoadingStates';
 import { ProductImagesSection } from '../components/ProductImagesSection';
 import { ProductDocumentsSection } from '../components/ProductDocumentsSection';
@@ -36,6 +37,7 @@ export function ProductDetailPage() {
   const detail = useProduct(id);
   const mutations = useProductMutations();
   const [pendingAction, setPendingAction] = useState<'activate' | 'deactivate' | 'archive' | 'delete' | null>(null);
+  const [isEditOpen, setIsEditOpen] = useState(false);
 
   if (detail.isLoading) {
     return <PageContainer><ProductPageSkeleton /></PageContainer>;
@@ -78,15 +80,34 @@ export function ProductDetailPage() {
   };
   return (
     <PageContainer>
-      <div className="mb-4"><Button variant="ghost" size="sm" leftIcon={<ArrowLeft size={16} />} onClick={() => navigate('/products')}>Back to Products</Button></div>
+      <div className="mb-4">
+        <Button
+          variant="secondary"
+          size="sm"
+          className="rounded-xl border-white/80 bg-white/80 shadow-xs backdrop-blur-md hover:bg-white"
+          leftIcon={<ArrowLeft size={16} />}
+          onClick={() => navigate('/products')}
+        >
+          Back to Products
+        </Button>
+      </div>
       <PageHeader
         title={product.name}
         description={`${product.sku} · Created ${formatDate(product.createdAt)}`}
         actions={
           <>
             <StatusBadge status={product.status} />
-            {canEdit && <Button leftIcon={<Edit size={16} />} onClick={() => navigate(`/products/${product.id}/edit`)}>Edit Product</Button>}
-            {(canActivate || canDelete) && <Dropdown align="right" trigger={<Button variant="secondary" leftIcon={<MoreHorizontal size={16} />}>More Actions</Button>} items={[
+            {canEdit && (
+              <Button
+                variant="primary"
+                className="rounded-xl bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white shadow-md shadow-purple-500/20 hover:from-[#7c3aed] hover:to-[#5b21b6]"
+                leftIcon={<Edit size={16} />}
+                onClick={() => setIsEditOpen(true)}
+              >
+                Edit Product
+              </Button>
+            )}
+            {(canActivate || canDelete) && <Dropdown align="right" trigger={<Button variant="secondary" className="rounded-xl border-white/80 bg-white/80 shadow-xs backdrop-blur-md hover:bg-white" leftIcon={<MoreHorizontal size={16} />}>More Actions</Button>} items={[
               ...(canActivate && product.status !== 'archived' ? [{ key: product.status === 'active' ? 'deactivate' : 'activate', label: product.status === 'active' ? 'Deactivate Product' : 'Activate Product', icon: product.status === 'active' ? <PowerOff size={14} /> : <Power size={14} />, onClick: () => setPendingAction(product.status === 'active' ? 'deactivate' : 'activate') }] : []),
               ...(canDelete && product.status !== 'archived' ? [{ key: 'archive', label: 'Archive Product', icon: <Archive size={14} />, onClick: () => setPendingAction('archive') }] : []),
               ...(canDelete ? [{ key: 'delete', label: 'Delete Permanently', icon: <Trash2 size={14} />, danger: true, onClick: () => setPendingAction('delete') }] : []),
@@ -129,6 +150,13 @@ export function ProductDetailPage() {
         onCancel={() => setPendingAction(null)}
         onConfirm={() => void confirmAction()}
       />
+      {canEdit && (
+        <ProductFormModal
+          isOpen={isEditOpen}
+          onClose={() => setIsEditOpen(false)}
+          productId={product.id}
+        />
+      )}
     </PageContainer>
   );
 }
