@@ -176,7 +176,7 @@ export function ProductVariantsSection({ product, canManage, canManagePrices }: 
   };
 
   return (
-    <Card>
+    <Card className="glass-card rounded-2xl p-6">
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div><h2 className="text-base font-semibold text-slate-900">Product Variants</h2><p className="mt-1 text-sm text-slate-500">Tenant-level attribute combinations, identifiers, status and price overrides. Stock remains branch-specific.</p></div>
         {canManage && <Button type="button" leftIcon={<Plus size={16} />} disabled={!attributeQuery.data?.some((attribute) => attribute.isActive)} onClick={() => setEditing(null)}>Add Variant</Button>}

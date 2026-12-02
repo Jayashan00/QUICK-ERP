@@ -98,8 +98,8 @@ await assert.rejects(
 
 assert.equal(
   existsSync('src/features/crm/opportunities/components/OpportunityFormModal.tsx'),
-  false,
-  'Opportunity creation and editing must use the single full-page form',
+  true,
+  'Opportunity creation and editing must share the form modal',
 );
 const opportunitiesPage = readFileSync(
   'src/features/crm/opportunities/pages/OpportunitiesPage.tsx',
@@ -113,18 +113,22 @@ const opportunityFormPage = readFileSync(
   'src/features/crm/opportunities/pages/OpportunityFormPage.tsx',
   'utf8',
 );
+const opportunityFormModal = readFileSync(
+  'src/features/crm/opportunities/components/OpportunityFormModal.tsx',
+  'utf8',
+);
 const pipelineSummary = readFileSync(
   'src/features/crm/opportunities/components/PipelineSummary.tsx',
   'utf8',
 );
-assert.equal(opportunitiesPage.includes('OpportunityFormModal'), false);
+assert.match(opportunitiesPage, /OpportunityFormModal/);
 assert.equal(opportunityDetailPage.includes('OpportunityFormModal'), false);
-assert.match(opportunitiesPage, /\/crm\/opportunities\/new/);
-assert.match(opportunitiesPage, /\/crm\/opportunities\/\$\{opp\.id\}\/edit/);
+assert.match(opportunitiesPage, /setEditingOpportunityId\(opp\.id\)/);
 assert.match(opportunityDetailPage, /\/crm\/opportunities\/\$\{opportunity\.id\}\/edit/);
-assert.match(opportunityFormPage, /useCustomers\(\{/);
-assert.match(opportunityFormPage, /status: 'active'/);
-assert.equal(opportunityFormPage.includes('mockCustomers'), false);
+assert.match(opportunityFormPage, /OpportunityFormModal/);
+assert.match(opportunityFormModal, /useCustomers\(\{/);
+assert.match(opportunityFormModal, /status: 'active'/);
+assert.equal(opportunityFormModal.includes('mockCustomers'), false);
 assert.match(pipelineSummary, /convertToBaseAmount/);
 assert.equal(pipelineSummary.includes('totalsByCurrency'), false);
 assert.match(pipelineSummary, /Rate unavailable/);

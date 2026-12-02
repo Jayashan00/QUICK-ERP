@@ -1,5 +1,6 @@
 import { formatDateTime } from '@/shared/utils/formatters';
 import { useMemo, useState } from "react";
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Layers, Package } from "lucide-react";
 import { PageHeader } from "@/shared/components/layout/PageHeader";
 import { DataTable } from "@/shared/components/tables/DataTable";
 import type { Column } from "@/shared/components/tables/TableHeader";
@@ -72,8 +73,14 @@ export function StockMovementLedgerPage() {
       key: "movementDate",
       header: "Date / Time",
       sortable: true,
-      render: (row) =>
-        formatDateTime(row.movementDate),
+      render: (row) => (
+        <div className="whitespace-nowrap">
+          <div className="font-medium text-slate-800">{formatDateTime(row.movementDate)}</div>
+          {row.createdByName && (
+            <div className="text-xs text-slate-500">{row.createdByName}</div>
+          )}
+        </div>
+      ),
     },
     {
       key: "type",
@@ -92,26 +99,33 @@ export function StockMovementLedgerPage() {
       header: "Product / Variant",
       sortable: true,
       render: (row) => (
-        <div>
-          <div className="font-semibold text-slate-900">{row.productName}</div>
-          <div className="text-xs text-slate-500">
-            {row.sku}
-            {row.variantName ? ` · ${row.variantName}` : ""}
+        <div className="flex items-center gap-2.5">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-purple-100 text-[#6d28d9]">
+            <Package size={16} aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <div className="truncate font-semibold text-slate-900">{row.productName}</div>
+            <div className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-slate-500">
+              <span className="max-w-[160px] truncate rounded-md bg-purple-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#6d28d9]">
+                {row.sku}
+              </span>
+              {row.variantName && <span>· {row.variantName}</span>}
+            </div>
           </div>
         </div>
       ),
     },
     {
       key: "quantity",
-      header: "Quantity Change",
+      header: "Qty",
       align: "right",
       sortable: true,
       render: (row) => (
         <span
           className={
             row.quantity > 0
-              ? "font-semibold text-emerald-700"
-              : "font-semibold text-red-700"
+              ? "whitespace-nowrap font-bold text-[#00a854]"
+              : "whitespace-nowrap font-bold text-red-600"
           }
         >
           {row.quantity > 0 ? "+" : ""}
@@ -121,52 +135,46 @@ export function StockMovementLedgerPage() {
     },
     {
       key: "sourceLocationName",
-      header: "Source",
-      render: (row) =>
-        row.sourceLocationName ? (
-          <div>
-            {row.sourceBranchName}
-            <div className="text-xs text-slate-500">
-              {row.sourceLocationName}
-            </div>
+      header: "Source → Destination",
+      render: (row) => {
+        const src = row.sourceLocationName
+          ? `${row.sourceBranchName} (${row.sourceLocationName})`
+          : "External / Opening";
+        const dst = row.destinationLocationName
+          ? `${row.destinationBranchName} (${row.destinationLocationName})`
+          : "Issued / External";
+        return (
+          <div className="max-w-[200px] text-xs">
+            <div className="truncate font-medium text-slate-800" title={src}>{src}</div>
+            <div className="truncate text-slate-500" title={dst}>→ {dst}</div>
           </div>
-        ) : (
-          "External / Opening"
-        ),
-    },
-    {
-      key: "destinationLocationName",
-      header: "Destination",
-      render: (row) =>
-        row.destinationLocationName ? (
-          <div>
-            {row.destinationBranchName}
-            <div className="text-xs text-slate-500">
-              {row.destinationLocationName}
-            </div>
-          </div>
-        ) : (
-          "Issued / External"
-        ),
+        );
+      },
     },
     {
       key: "referenceNumber",
       header: "Reference",
       sortable: true,
       render: (row) => (
-        <span className="font-mono text-xs font-semibold">
+        <span
+          className="inline-block max-w-[130px] truncate rounded-lg bg-purple-50 px-2 py-0.5 font-mono text-xs font-semibold text-[#6d28d9]"
+          title={row.referenceNumber}
+        >
           {row.referenceNumber}
         </span>
       ),
     },
-    { key: "createdByName", header: "User" },
-    { key: "notes", header: "Notes", render: (row) => row.notes ?? "—" },
   ];
   const reset = () => {
     f.reset();
     setDateFrom("");
     setDateTo("");
   };
+  const rows = query.data?.data ?? [];
+  const totalIn = rows.filter((r) => r.quantity > 0).reduce((s, r) => s + r.quantity, 0);
+  const totalOut = rows.filter((r) => r.quantity < 0).reduce((s, r) => s + Math.abs(r.quantity), 0);
+  const netChange = totalIn - totalOut;
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -176,6 +184,62 @@ export function StockMovementLedgerPage() {
           <InventoryExportActions request={{ kind: "movements", params }} />
         }
       />
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#6d28d9] text-white shadow-sm">
+            <ArrowLeftRight size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+              Total Movements
+            </span>
+            <p className="mt-1 text-2xl font-bold text-slate-900">{query.data?.total ?? 0}</p>
+            <p className="mt-1 text-xs text-slate-500">Matching ledger entries</p>
+          </div>
+        </div>
+
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#00b85c] text-white shadow-sm">
+            <ArrowDownLeft size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+              Stock In (+)
+            </span>
+            <p className="mt-1 text-2xl font-bold text-slate-900">+{totalIn}</p>
+            <p className="mt-1 text-xs text-slate-500">Units received on page</p>
+          </div>
+        </div>
+
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#f97316] text-white shadow-sm">
+            <ArrowUpRight size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+              Stock Out (-)
+            </span>
+            <p className="mt-1 text-2xl font-bold text-slate-900">-{totalOut}</p>
+            <p className="mt-1 text-xs text-slate-500">Units issued on page</p>
+          </div>
+        </div>
+
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#2563eb] text-white shadow-sm">
+            <Layers size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+              Net Page Change
+            </span>
+            <p className="mt-1 text-2xl font-bold text-slate-900">
+              {netChange > 0 ? `+${netChange}` : netChange}
+            </p>
+            <p className="mt-1 text-xs text-slate-500">Net units on current page</p>
+          </div>
+        </div>
+      </div>
       {query.error ? (
         <ErrorState
           title="Unable to load stock movement ledger"

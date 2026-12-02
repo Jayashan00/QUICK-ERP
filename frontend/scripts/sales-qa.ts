@@ -229,10 +229,22 @@ await assert.rejects(
   "Invoice creators must not approve their own invoices.",
 );
 await salesService.transitionInvoice(scope, branches, invoice.id, "approve", financeActor, financeInvoicePermissions);
+assert.throws(
+  () => accountingService.postSalesInvoice(accountingScope, financeActor, invoice.id, financeInvoicePermissions),
+  /Posting defaults/,
+  "An approved invoice needs accounts selected from its tenant's chart before posting.",
+);
+const receivableAccount = accountingService.saveAccount(accountingScope, financeActor, { code: 'QA-AR', name: 'QA Trade Receivables', type: 'asset', active: true });
+const revenueAccount = accountingService.saveAccount(accountingScope, financeActor, { code: 'QA-SALES', name: 'QA Service Revenue', type: 'revenue', active: true });
+const taxAccount = accountingService.saveAccount(accountingScope, financeActor, { code: 'QA-TAX', name: 'QA Output Tax', type: 'liability', active: true });
+accountingService.savePostingDefault(accountingScope, financeActor, { source: 'sales', debitAccountId: receivableAccount.id, creditAccountId: revenueAccount.id, note: '' });
+assert.throws(() => accountingService.postSalesInvoice(accountingScope, financeActor, invoice.id, financeInvoicePermissions), /output tax account/);
+accountingService.savePostingDefault(accountingScope, financeActor, { source: 'sales', debitAccountId: receivableAccount.id, creditAccountId: revenueAccount.id, taxAccountId: taxAccount.id, note: 'Tenant-specific invoice accounts' });
 const postedInvoice = accountingService.postSalesInvoice(accountingScope, financeActor, invoice.id, financeInvoicePermissions);
 assert.equal(postedInvoice.invoice.status, "posted");
 assert.equal(postedInvoice.journal.status, "posted");
 assert.equal(postedInvoice.journal.source, "Sales invoice");
+assert.deepEqual(postedInvoice.journal.lines.map((line) => line.accountId), [receivableAccount.id, revenueAccount.id, taxAccount.id]);
 assert.equal(accountingService.receivables(accountingScope).some((row) => row.id === invoice.id), true);
 assert.equal(accountingService.handoffs(accountingScope).some((row) => row.reference === invoice.referenceNumber), false, "Automatically posted invoices must not remain in the handoff queue.");
 await salesService.transitionInvoice(scope, branches, invoice.id, "send", actor, salesInvoicePermissions);
@@ -303,10 +315,22 @@ await assert.rejects(
 await salesService.transitionInvoice(scope, branches, serviceInvoice.id, "approve", administratorActor, ["invoice.approve"]);
 const administratorApprovedInvoice = (await salesService.listInvoices(scope, { permittedBranchIds: branches, branchId: "all", pageSize: 100 })).data.find((row) => row.id === serviceInvoice.id);
 assert.equal(administratorApprovedInvoice?.status, "approved", "An unrestricted Administrator may approve an invoice they created.");
+// Simulate an older persisted invoice whose receivable debit was incorrectly assigned to a bank account.
+postedInvoice.journal.lines[0].accountId = 'acct-1200';
+assert.equal(accountingService.mispostedReceivableAccount(accountingScope, invoice.id)?.id, 'acct-1200');
+assert.throws(() => accountingService.createSettlement(accountingScope, financeActor, { branchId: invoice.branchId, date: '2026-10-03', kind: 'receipt', documentId: invoice.id, party: invoice.customerId, amount: 100, accountId: 'acct-1200' }), /Correct its receivable posting/);
+assert.throws(() => accountingService.correctInvoiceReceivable(accountingScope, financeActor, invoice.id, receivableAccount.id), /permission/);
+const correction = accountingService.correctInvoiceReceivable(accountingScope, financeActor, invoice.id, receivableAccount.id, ['finance.journals.approve', 'finance.journals.post']);
+assert.deepEqual(correction.lines.map((line) => line.accountId), [receivableAccount.id, 'acct-1200']);
+assert.equal(accountingService.mispostedReceivableAccount(accountingScope, invoice.id), undefined);
+assert.throws(() => accountingService.correctInvoiceReceivable(accountingScope, financeActor, invoice.id, receivableAccount.id, ['finance.journals.approve', 'finance.journals.post']), /no uncorrected/);
 const receivableBeforePayment = accountingService.receivables(accountingScope).find((row) => row.id === invoice.id)!;
+const laterReceivableAccount = accountingService.saveAccount(accountingScope, financeActor, { code: 'QA-AR-NEW', name: 'New invoice receivables', type: 'asset', active: true });
+accountingService.savePostingDefault(accountingScope, financeActor, { source: 'sales', debitAccountId: laterReceivableAccount.id, creditAccountId: revenueAccount.id, taxAccountId: taxAccount.id, note: 'Changed after invoice posting' });
 assert.throws(() => accountingService.createSettlement(accountingScope, financeActor, { branchId: invoice.branchId, date: "2026-10-03", kind: "receipt", documentId: invoice.id, party: receivableBeforePayment.party, amount: receivableBeforePayment.outstanding + 1, accountId: "acct-1200" }));
 const receipt = accountingService.createSettlement(accountingScope, financeActor, { branchId: invoice.branchId, date: "2026-10-03", kind: "receipt", documentId: invoice.id, party: receivableBeforePayment.party, amount: 100, accountId: "acct-1200" });
 assert.equal(receipt.reference, "R-00001");
+assert.equal(accountingService.journals(accountingScope).find((row) => row.source === 'Customer receipt' && row.sourceReference === receipt.reference)?.lines[1].accountId, receivableAccount.id);
 const invoiceAfterReceipt = (await salesService.listInvoices(scope, { permittedBranchIds: branches, branchId: "all", pageSize: 100 })).data.find((row) => row.id === invoice.id);
 assert.equal(invoiceAfterReceipt?.status, "partially_paid");
 assert.equal(invoiceAfterReceipt?.deliveryStatus, "sent");

@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { Controller } from "react-hook-form";
 import { useAppForm } from "@/shared/hooks";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Plus, Trash2 } from "lucide-react";
+import { FileText, Package, Plus, Receipt, Trash2 } from "lucide-react";
 import { useBranch } from "@/core/branch/branch-context";
 import { useTenant } from "@/core/tenant/tenant-context";
 import { flashSaleService } from "../services/flashSaleService";
@@ -117,14 +117,20 @@ function Footer({
   label?: string;
 }) {
   return (
-    <>
-      <Button variant="secondary" onClick={onClose} disabled={busy}>
+    <div className="flex w-full flex-wrap justify-end gap-2">
+      <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>
         Cancel
       </Button>
-      <Button type="submit" form={formId} isLoading={busy}>
+      <Button
+        type="submit"
+        form={formId}
+        variant="primary"
+        className="bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white shadow-sm hover:from-[#7c3aed] hover:to-[#5b21b6]"
+        isLoading={busy}
+      >
         {label}
       </Button>
-    </>
+    </div>
   );
 }
 function SalesLineEditor({
@@ -191,15 +197,21 @@ function SalesLineEditor({
     total: total.total + amount.total,
   }), { subtotal: 0, discountAmount: 0, taxAmount: 0, total: 0 });
   return (
-    <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+    <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold text-slate-800">
-          Products and services
-        </h3>
+        <div className="flex items-center gap-2.5">
+          <span className="flex size-8 items-center justify-center rounded-xl bg-purple-100 text-[#6d28d9]">
+            <Package size={16} aria-hidden="true" />
+          </span>
+          <h3 className="text-sm font-semibold text-slate-900">
+            Products and services
+          </h3>
+        </div>
         <Button
           type="button"
           size="sm"
           variant="secondary"
+          className="rounded-xl border-slate-200 bg-white shadow-2xs hover:bg-purple-50 hover:text-[#6d28d9]"
           leftIcon={<Plus size={14} />}
           onClick={() => onChange([...value, blankLine()])}
         >
@@ -218,7 +230,7 @@ function SalesLineEditor({
         return (
           <div
             key={index}
-            className={`grid gap-3 rounded-lg bg-white p-3 sm:grid-cols-2 ${lockMasterData ? "lg:grid-cols-12" : "lg:grid-cols-6"}`}
+            className={`grid gap-3 rounded-xl border border-slate-200/70 bg-white p-3.5 shadow-2xs sm:grid-cols-2 ${lockMasterData ? "lg:grid-cols-12" : "lg:grid-cols-6"}`}
           >
           {separateProductService && (
             <FormField label="Item type" className={lockMasterData ? "lg:col-span-2" : "lg:col-span-2"}>
@@ -304,7 +316,7 @@ function SalesLineEditor({
               />
             )}
           </FormField>
-          <FormField className={lockMasterData ? "lg:col-span-1" : undefined} label="Discount %">
+          <FormField className={lockMasterData ? "lg:col-span-1" : undefined} label="Disc. %">
             <TextInput
               type="number"
               min="0"
@@ -356,11 +368,11 @@ function SalesLineEditor({
           </div>
         );
       })}
-      {lockMasterData && <div className="grid gap-3 border-t border-slate-200 pt-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-        <div><p className="text-slate-500">Subtotal</p><p className="font-semibold text-slate-900">{formatMoney(summary.subtotal)}</p></div>
-        <div><p className="text-slate-500">Discount</p><p className="font-semibold text-slate-900">{formatMoney(summary.discountAmount)}</p></div>
-        <div><p className="text-slate-500">Sales tax</p><p className="font-semibold text-slate-900">{formatMoney(summary.taxAmount)}</p></div>
-        <div className="rounded-lg bg-violet-50 px-3 py-2"><p className="text-violet-700">Quotation total</p><p className="text-base font-bold text-violet-900">{formatMoney(summary.total)}</p></div>
+      {lockMasterData && <div className="grid gap-3 border-t border-slate-200/80 pt-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+        <div><p className="text-xs font-medium text-slate-500">Subtotal</p><p className="mt-0.5 font-semibold text-slate-900">{formatMoney(summary.subtotal)}</p></div>
+        <div><p className="text-xs font-medium text-slate-500">Discount</p><p className="mt-0.5 font-semibold text-slate-900">{formatMoney(summary.discountAmount)}</p></div>
+        <div><p className="text-xs font-medium text-slate-500">Sales tax</p><p className="mt-0.5 font-semibold text-slate-900">{formatMoney(summary.taxAmount)}</p></div>
+        <div className="rounded-xl bg-purple-50 px-3.5 py-2"><p className="text-xs font-semibold text-[#6d28d9]">Quotation total</p><p className="mt-0.5 text-base font-bold text-[#5b21b6]">{formatMoney(summary.total)}</p></div>
       </div>}
     </div>
   );
@@ -483,82 +495,90 @@ export function SalesQuotationFormModal({
       <form
         id="sales-quotation-form"
         onSubmit={submit}
-        className="space-y-4"
+        className="space-y-5"
         noValidate
       >
         {form.formState.errors.root?.creditLimit?.message && (
-          <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
             {form.formState.errors.root.creditLimit.message}
           </p>
         )}
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <FormField label="Opportunity">
-            <Select
-              {...form.register("opportunityId", {
-                onChange: (event) => {
-                  const opportunity = opportunities.data?.find(
-                    (item) => item.id === event.target.value,
-                  );
-                  if (opportunity) {
-                    form.setValue("customerId", opportunity.customerId);
-                    form.setValue("branchId", opportunity.branchId);
-                    if (opportunity.salespersonId)
-                      form.setValue("salespersonId", opportunity.salespersonId);
-                  }
-                },
-              })}
-              placeholder="Optional opportunity"
-              options={option(opportunities.data ?? [])}
-            />
-          </FormField>
-          <FormField
-            label="Customer"
-            required
-            error={form.formState.errors.customerId?.message}
-          >
-            <Select
-              {...form.register("customerId", {
-                onChange: (event) => {
-                  const customer = customers.data?.find(
-                    (item) => item.id === event.target.value,
-                  );
-                  if (customer) {
-                    form.setValue("branchId", customer.branchId);
-                  }
-                },
-              })}
-              placeholder="Select customer"
-              options={option(customers.data ?? [])}
-            />
-          </FormField>
-          <FormField
-            label="Branch"
-            required
-            error={form.formState.errors.branchId?.message}
-          >
-            <Select {...form.register("branchId")} options={option(branches)} />
-          </FormField>
-          <FormField
-            label="Salesperson"
-            required
-            error={form.formState.errors.salespersonId?.message}
-          >
-            <Select
-              {...form.register("salespersonId")}
-              placeholder="Select salesperson"
-              options={option(people.data ?? [])}
-            />
-          </FormField>
-          <FormField label="Quotation date">
-            <DatePicker {...form.register("quotationDate")} />
-          </FormField>
-          <FormField
-            label="Expiry date"
-            error={form.formState.errors.expiryDate?.message}
-          >
-            <DatePicker {...form.register("expiryDate")} />
-          </FormField>
-        </div>
+        <section className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 sm:p-5">
+          <div className="mb-4 flex items-center gap-2.5">
+            <span className="flex size-8 items-center justify-center rounded-xl bg-purple-100 text-[#6d28d9]">
+              <Receipt size={16} aria-hidden="true" />
+            </span>
+            <h3 className="text-sm font-semibold text-slate-900">Quotation Details</h3>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <FormField label="Opportunity">
+              <Select
+                {...form.register("opportunityId", {
+                  onChange: (event) => {
+                    const opportunity = opportunities.data?.find(
+                      (item) => item.id === event.target.value,
+                    );
+                    if (opportunity) {
+                      form.setValue("customerId", opportunity.customerId);
+                      form.setValue("branchId", opportunity.branchId);
+                      if (opportunity.salespersonId)
+                        form.setValue("salespersonId", opportunity.salespersonId);
+                    }
+                  },
+                })}
+                placeholder="Optional opportunity"
+                options={option(opportunities.data ?? [])}
+              />
+            </FormField>
+            <FormField
+              label="Customer"
+              required
+              error={form.formState.errors.customerId?.message}
+            >
+              <Select
+                {...form.register("customerId", {
+                  onChange: (event) => {
+                    const customer = customers.data?.find(
+                      (item) => item.id === event.target.value,
+                    );
+                    if (customer) {
+                      form.setValue("branchId", customer.branchId);
+                    }
+                  },
+                })}
+                placeholder="Select customer"
+                options={option(customers.data ?? [])}
+              />
+            </FormField>
+            <FormField
+              label="Branch"
+              required
+              error={form.formState.errors.branchId?.message}
+            >
+              <Select {...form.register("branchId")} options={option(branches)} />
+            </FormField>
+            <FormField
+              label="Salesperson"
+              required
+              error={form.formState.errors.salespersonId?.message}
+            >
+              <Select
+                {...form.register("salespersonId")}
+                placeholder="Select salesperson"
+                options={option(people.data ?? [])}
+              />
+            </FormField>
+            <FormField label="Quotation date">
+              <DatePicker {...form.register("quotationDate")} />
+            </FormField>
+            <FormField
+              label="Expiry date"
+              error={form.formState.errors.expiryDate?.message}
+            >
+              <DatePicker {...form.register("expiryDate")} />
+            </FormField>
+          </div>
+        </section>
         <Controller
           control={form.control}
           name="items"
@@ -575,16 +595,26 @@ export function SalesQuotationFormModal({
             />
           )}
         />
-        <FormField
-          label="Terms"
-          required
-          error={form.formState.errors.terms?.message}
-        >
-          <Textarea rows={2} {...form.register("terms")} />
-        </FormField>
-        <FormField label="Notes">
-          <Textarea rows={2} {...form.register("notes")} />
-        </FormField>
+        <section className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 sm:p-5">
+          <div className="mb-3 flex items-center gap-2.5">
+            <span className="flex size-8 items-center justify-center rounded-xl bg-purple-100 text-[#6d28d9]">
+              <FileText size={16} aria-hidden="true" />
+            </span>
+            <h3 className="text-sm font-semibold text-slate-900">Terms &amp; Notes</h3>
+          </div>
+          <div className="space-y-4">
+            <FormField
+              label="Terms"
+              required
+              error={form.formState.errors.terms?.message}
+            >
+              <Textarea rows={2} {...form.register("terms")} />
+            </FormField>
+            <FormField label="Notes">
+              <Textarea rows={2} {...form.register("notes")} />
+            </FormField>
+          </div>
+        </section>
       </form>
     </Modal>
   );

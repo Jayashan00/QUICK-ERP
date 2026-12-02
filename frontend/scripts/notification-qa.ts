@@ -1,5 +1,6 @@
 import { notificationService } from '../src/features/notifications/services/notificationService';
 import { tenantSettingsService } from '../src/features/settings/finance/services/tenantSettingsService';
+import { tenantEntitlementService } from '../src/core/tenant/tenantEntitlements';
 import { noticeSchema } from '../src/features/notifications/schemas/notificationSchemas';
 import type { NotificationScope } from '../src/features/notifications/types/notifications';
 
@@ -13,6 +14,15 @@ assert(initial.data.every((item) => !item.branchId || scope.permittedBranchIds.i
 assert(initial.data.some((item) => item.type === 'approval'), 'existing approval workflow state must produce an approval notification');
 assert(initial.data.some((item) => item.module === 'inventory'), 'inventory alerts must be derived from stock services');
 assert(initial.data.some((item) => item.module === 'hr'), 'HR approval alerts must be derived from HR services');
+const entitlements = tenantEntitlementService.get(scope.tenantId);
+assert(entitlements, 'tenant entitlements are required for subscription reminder QA');
+if (entitlements) {
+  const expiry = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+  tenantEntitlementService.set(scope.tenantId, { ...entitlements, subscription: { ...entitlements.subscription, expiry } });
+  const expiring = await notificationService.list(scope, { pageSize: 100 });
+  assert(expiring.data.some((item) => item.relatedEntity === 'tenant_subscription' && item.reference === expiry), 'tenant administrator must receive a reminder from their own subscription details');
+  tenantEntitlementService.set(scope.tenantId, entitlements);
+}
 
 const unread = initial.data.find((item) => !item.isRead);
 assert(unread, 'an unread record is required for read-state QA');

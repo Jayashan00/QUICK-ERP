@@ -35,7 +35,7 @@ question templates. The final response and the last sanitized tool result use th
 response contract. The conversation ID and scope fingerprint prevent history reuse after a role,
 module or branch change. Every chat request resolves current permissions again.
 
-The ten data tools are `discover_erp_resources`, `get_resource_schema`, `resolve_erp_branch`,
+The sixteen data tools are `discover_erp_resources`, `get_current_role`, `get_current_company`, `get_current_company_profile`, `get_resource_schema`, `get_product_stock`, `get_low_stock_products`, `get_out_of_stock_products`, `resolve_erp_branch`,
 `resolve_erp_period`, `query_erp_records`, `search_erp_records`, `aggregate_erp_data`,
 `compare_erp_data`, `get_related_erp_records`, and `search_erp_knowledge`. Step 4 adds three
 read-only preparation tools: `prepare_sales_quotation`, `prepare_purchase_request`, and
@@ -95,7 +95,8 @@ records in an isolated schema, not production company data.
 ## Coverage and next work
 
 The data engine currently validates 17 of 88 catalog resources; the remaining 71 are unavailable
-through Gemini and MCP. Revenue, profit, payroll, attendance and several document relationships
+through Gemini and MCP. Unfiltered posted profit/loss now uses the same ledger inputs as the Financial Reports page,
+limited to permitted branches. Other revenue and profit questions, payroll, attendance and several document relationships
 remain unsupported where the stored data and business rules are not sufficient. See
 [AI_DATA_ENGINE.md](AI_DATA_ENGINE.md). Step 4 can use the same chat response contract and tool
 metadata for richer presentation, while business writes require separate controlled workflows.

@@ -28,7 +28,7 @@ export type ReferenceRecord = ScopedRecord & { name: string; status: string; amo
 export type LedgerRow = ScopedRecord & { accountId: string; debit: number; credit: number; balance: number; source: string };
 export type Filters = { branchId?: string; from?: string; to?: string };
 export type PostingSource = 'sales' | 'purchase' | 'pos' | 'inventory' | 'inventory_cogs' | 'payroll';
-export type PostingDefault = { source: PostingSource; debitAccountId: string; creditAccountId: string; note: string };
+export type PostingDefault = { source: PostingSource; debitAccountId: string; creditAccountId: string; taxAccountId?: string; note: string };
 export type AccountingHandoff = { source: string; reference: string; sourceKey: string; branchId: string; amount: number; status: string; stock?: StockAccountingPreview };
 export type VatReturnDraft = { id: string; tenantId: string; branchId: string; from: string; to: string; outputTax: number; inputTax: number; netTax: number; sourceCount: number; status: 'draft' | 'reviewed'; preparedAt: string; preparedBy: string };
 export type WithholdingRecord = ScopedRecord & { invoiceId: string; taxRateId: string; taxCode: string; baseAmount: number; rate: number; amount: number; notes: string };
@@ -138,15 +138,17 @@ export const accountingService = {
     assertOpenAccountingPeriod(scope.tenantId, invoice.invoiceDate, 'post this sales invoice');
     if (journals.some((row) => row.tenantId === scope.tenantId && row.source === 'Sales invoice' && row.sourceReference === invoice.referenceNumber && row.status !== 'reversed')) throw new Error('This invoice already has an accounting journal.');
     const configured = this.postingDefaults(scope.tenantId).find((row) => row.source === 'sales');
-    const receivableAccount = configured?.debitAccountId ?? accounts.find((row) => row.tenantId === scope.tenantId && row.code === '1300' && row.active)?.id;
-    const revenueAccount = configured?.creditAccountId ?? accounts.find((row) => row.tenantId === scope.tenantId && row.code === '4000' && row.active)?.id;
-    const taxAccount = accounts.find((row) => row.tenantId === scope.tenantId && row.code === '2200' && row.active)?.id;
-    if (!receivableAccount || !revenueAccount || (invoice.taxAmount > 0 && !taxAccount)) throw new Error('Configure active Accounts Receivable, Sales Revenue and Output Tax accounts before posting.');
+    const tenantAccounts = this.accounts(scope.tenantId);
+    const receivableAccount = tenantAccounts.find((row) => row.id === configured?.debitAccountId && row.active && row.type === 'asset' && !row.cashKind);
+    const revenueAccount = tenantAccounts.find((row) => row.id === configured?.creditAccountId && row.active && row.type === 'revenue');
+    const taxAccount = tenantAccounts.find((row) => row.id === configured?.taxAccountId && row.active && row.type === 'liability');
+    if (!receivableAccount || !revenueAccount) throw new Error('Select active receivable and sales revenue accounts from this company\'s chart in Posting defaults before posting.');
+    if (invoice.taxAmount > 0 && !taxAccount) throw new Error('Select an active output tax account from this company\'s chart in Posting defaults before posting taxed invoices.');
     const revenueAmount = round(invoice.totalAmount - invoice.taxAmount);
     const lines: JournalLine[] = [
-      { accountId: receivableAccount, debit: invoice.totalAmount, credit: 0 },
-      { accountId: revenueAccount, debit: 0, credit: revenueAmount },
-      ...(invoice.taxAmount > 0 && taxAccount ? [{ accountId: taxAccount, debit: 0, credit: invoice.taxAmount }] : []),
+      { accountId: receivableAccount.id, debit: invoice.totalAmount, credit: 0 },
+      { accountId: revenueAccount.id, debit: 0, credit: revenueAmount },
+      ...(invoice.taxAmount > 0 && taxAccount ? [{ accountId: taxAccount.id, debit: 0, credit: invoice.taxAmount }] : []),
     ];
     validateLines(lines, scope.tenantId);
     const now = new Date().toISOString();
@@ -171,6 +173,43 @@ export const accountingService = {
     });
     audit({ ...scope, branchId: invoice.branchId }, actor, 'Sales invoice posted', invoice.referenceNumber, journal.reference);
     return { invoice: salesStore.invoices()[invoiceIndex], journal };
+  },
+  mispostedReceivableAccount(scope: AccountingScope, invoiceId: string): Account | undefined {
+    const invoice = salesStore.invoices().find((row) => row.id === invoiceId && row.tenantId === scope.tenantId && allowed(scope, row.branchId));
+    if (!invoice) return undefined;
+    const original = journals.find((row) => row.tenantId === scope.tenantId && row.branchId === invoice.branchId && row.source === 'Sales invoice' && row.sourceReference === invoice.referenceNumber && row.status === 'posted');
+    const corrected = journals.some((row) => row.tenantId === scope.tenantId && row.branchId === invoice.branchId && row.source === 'Sales invoice receivable correction' && row.sourceReference === invoice.referenceNumber && row.status === 'posted');
+    if (!original || corrected) return undefined;
+    const debitAccountId = original.lines.find((line) => line.debit > 0)?.accountId;
+    return accounts.find((row) => row.id === debitAccountId && row.tenantId === scope.tenantId && row.active && Boolean(row.cashKind));
+  },
+  correctInvoiceReceivable(scope: AccountingScope, actor: Actor, invoiceId: string, receivableAccountId: string, permissions: readonly string[] = []) {
+    if (!permissions.includes('*') && (!permissions.includes('finance.journals.approve') || !permissions.includes('finance.journals.post'))) throw new Error('You do not have permission to approve and post an accounting correction.');
+    const invoice = salesStore.invoices().find((row) => row.id === invoiceId && row.tenantId === scope.tenantId && allowed(scope, row.branchId));
+    if (!invoice || !postedInvoiceStatuses.includes(invoice.status)) throw new Error('A posted customer invoice is required.');
+    const original = journals.find((row) => row.tenantId === scope.tenantId && row.branchId === invoice.branchId && row.source === 'Sales invoice' && row.sourceReference === invoice.referenceNumber && row.status === 'posted');
+    if (!original || !this.mispostedReceivableAccount(scope, invoiceId)) throw new Error('This invoice has no uncorrected bank-account posting.');
+    if (settlementStore.records().some((row) => row.tenantId === scope.tenantId && row.documentId === invoiceId && row.kind === 'receipt')) throw new Error('This invoice already has receipts. Review its ledger before correcting it.');
+    const receivable = accounts.find((row) => row.id === receivableAccountId && row.tenantId === scope.tenantId && row.active && row.type === 'asset' && !row.cashKind);
+    if (!receivable) throw new Error('Choose an active non-cash asset account from this company\'s chart for receivables.');
+    const originalDebit = original.lines.find((line) => line.debit > 0);
+    if (!originalDebit || originalDebit.debit !== invoice.totalAmount) throw new Error('The original invoice journal requires manual accounting review.');
+    const date = new Date().toISOString().slice(0, 10);
+    assertOpenAccountingPeriod(scope.tenantId, date, 'correct this invoice posting');
+    const lines: JournalLine[] = [
+      { accountId: receivable.id, debit: originalDebit.debit, credit: 0 },
+      { accountId: originalDebit.accountId, debit: 0, credit: originalDebit.debit },
+    ];
+    validateLines(lines, scope.tenantId);
+    const correction: Journal = {
+      id: id('ar-correction'), tenantId: scope.tenantId, branchId: invoice.branchId,
+      date, reference: `AR-CORR-${invoice.referenceNumber}`, status: 'posted',
+      notes: `Reclassify the receivable for ${invoice.referenceNumber} from ${original.reference}.`,
+      lines, attachments: [], history: [], source: 'Sales invoice receivable correction', sourceReference: invoice.referenceNumber,
+    };
+    journals.unshift(correction);
+    audit({ ...scope, branchId: invoice.branchId }, actor, 'Invoice receivable corrected', invoice.referenceNumber, `${original.reference} → ${correction.reference}`);
+    return correction;
   },
   postCreditNote(scope: AccountingScope, actor: Actor, creditNoteId: string, permissions: readonly string[] = []) {
     if (!permissions.includes('*') && !permissions.includes('creditNote.post')) throw new Error('You do not have permission to post customer credit notes.');
@@ -295,6 +334,14 @@ export const accountingService = {
     if (!(['sales', 'purchase', 'pos', 'inventory', 'inventory_cogs', 'payroll'] as string[]).includes(input.source)) throw new Error('Unknown posting source.');
     if (input.debitAccountId === input.creditAccountId) throw new Error('Choose different debit and credit accounts.');
     for (const accountId of [input.debitAccountId, input.creditAccountId]) if (!accounts.some((account) => account.id === accountId && account.tenantId === scope.tenantId && account.active)) throw new Error('Choose active company accounts.');
+    if (input.source === 'sales') {
+      const receivable = accounts.find((account) => account.id === input.debitAccountId && account.tenantId === scope.tenantId && account.active && account.type === 'asset' && !account.cashKind);
+      const revenue = accounts.find((account) => account.id === input.creditAccountId && account.tenantId === scope.tenantId && account.active && account.type === 'revenue');
+      const tax = input.taxAccountId ? accounts.find((account) => account.id === input.taxAccountId && account.tenantId === scope.tenantId && account.active && account.type === 'liability') : undefined;
+      if (!receivable || !revenue) throw new Error('Sales posting needs an active non-cash asset account for receivables and an active revenue account for sales.');
+      if (input.taxAccountId && !tax) throw new Error('Choose an active company liability account for output tax.');
+      if (input.taxAccountId && [input.debitAccountId, input.creditAccountId].includes(input.taxAccountId)) throw new Error('Choose a separate output tax account.');
+    }
     const rows = postingDefaults.get(scope.tenantId) ?? [];
     postingDefaults.set(scope.tenantId, [...rows.filter((row) => row.source !== input.source), { ...input, note: input.note.trim() }]);
     audit(scope, actor, 'Posting default prepared', input.source);
@@ -353,7 +400,7 @@ export const accountingService = {
         || expenses.some((row) => row.tenantId === scope.tenantId && row.accountId === previous.id)
         || bankLines.some((row) => row.tenantId === scope.tenantId && row.accountId === previous.id)
         || referenceRecords.some((row) => row.tenantId === scope.tenantId && row.accountId === previous.id)
-        || [...(postingDefaults.get(scope.tenantId) ?? [])].some((row) => row.debitAccountId === previous.id || row.creditAccountId === previous.id);
+        || [...(postingDefaults.get(scope.tenantId) ?? [])].some((row) => row.debitAccountId === previous.id || row.creditAccountId === previous.id || row.taxAccountId === previous.id);
       if (used) throw new Error('This account has transactions or posting mappings and cannot be deactivated.');
     }
     const item = { ...input, id: input.id ?? id('acct'), tenantId: scope.tenantId };
@@ -470,11 +517,18 @@ export const accountingService = {
         throw new Error(`Insufficient balance: Transfer amount (${input.amount.toFixed(2)}) exceeds available balance (${available.toFixed(2)}).`);
       }
     }
+    let receiptLines: JournalLine[] | undefined;
     if (input.kind === 'receipt') {
       if (!salesStore.invoices().some((row) => row.id === input.documentId && row.tenantId === scope.tenantId && row.branchId === input.branchId)) throw new Error('The customer invoice is unavailable.');
-      const receivableAccount = accounts.find((row) => row.tenantId === scope.tenantId && row.code === '1300' && row.active)?.id;
-      if (!receivableAccount) throw new Error('Configure an active Accounts Receivable account before recording receipts.');
-      validateLines([{ accountId: input.accountId, debit: input.amount, credit: 0 }, { accountId: receivableAccount, debit: 0, credit: input.amount }], scope.tenantId);
+      const correctionJournal = journals.find((row) => row.tenantId === scope.tenantId && row.branchId === input.branchId && row.source === 'Sales invoice receivable correction' && row.sourceReference === document.reference && row.status === 'posted');
+      const invoiceJournal = journals.find((row) => row.tenantId === scope.tenantId && row.branchId === input.branchId && row.source === 'Sales invoice' && row.sourceReference === document.reference && row.status === 'posted');
+      const mappedAccountId = this.postingDefaults(scope.tenantId).find((row) => row.source === 'sales')?.debitAccountId;
+      const receivableAccountId = correctionJournal?.lines.find((line) => line.debit > 0)?.accountId ?? invoiceJournal?.lines.find((line) => line.debit > 0)?.accountId ?? mappedAccountId;
+      const receivableAccount = accounts.find((row) => row.id === receivableAccountId && row.tenantId === scope.tenantId && row.type === 'asset' && !row.cashKind && row.active);
+      if (!receivableAccount && this.mispostedReceivableAccount(scope, input.documentId)) throw new Error('This invoice was posted to a cash or bank account. Correct its receivable posting before recording a receipt.');
+      if (!receivableAccount) throw new Error('Select an active receivable account from this company\'s chart in Posting defaults before recording receipts.');
+      receiptLines = [{ accountId: input.accountId, debit: input.amount, credit: 0 }, { accountId: receivableAccount.id, debit: 0, credit: input.amount }];
+      validateLines(receiptLines, scope.tenantId);
     }
     const reference = tenantSettingsService.nextDocumentNumber(scope.tenantId, input.kind);
     const item = { ...input, reference, id: id(input.kind), tenantId: scope.tenantId };
@@ -500,17 +554,10 @@ export const accountingService = {
         }],
         updatedAt: now,
       });
-      const receivableAccount = accounts.find((row) => row.tenantId === scope.tenantId && row.code === '1300' && row.active)?.id;
-      if (!receivableAccount) throw new Error('Configure an active Accounts Receivable account before recording receipts.');
-      const lines: JournalLine[] = [
-        { accountId: input.accountId, debit: input.amount, credit: 0 },
-        { accountId: receivableAccount, debit: 0, credit: input.amount },
-      ];
-      validateLines(lines, scope.tenantId);
       journals.unshift({
         id: id('receipt-posting'), tenantId: scope.tenantId, branchId: input.branchId,
         date: input.date, reference: `GL-${reference}`, status: 'posted',
-        notes: `Automatic customer receipt posting for ${invoice.referenceNumber}.`, lines,
+        notes: `Automatic customer receipt posting for ${invoice.referenceNumber}.`, lines: receiptLines!,
         attachments: [], history: [], source: 'Customer receipt', sourceReference: reference,
       });
     }

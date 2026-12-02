@@ -2,6 +2,7 @@ import type { TenantBranchScope } from "@/core/tenant/dataScope";
 import { apiClient } from "@/core/api";
 import { isBackendEnabled } from "@/core/persistence/backendSession";
 import { userService } from "@/core/auth/userService";
+import { roleService } from "@/core/permissions/roleService";
 import { auditEventService } from "@/core/audit";
 import { hrService } from '@/features/hr/hrService';
 import { customerService } from "@/features/customers/services/customerService";
@@ -534,16 +535,16 @@ export const salesService = {
       }));
   },
   async salespersonOptions(tenantId: string): Promise<SalespersonOption[]> {
-    const users = await userService.getUsers(tenantId, {
-      status: "active",
-      pageSize: 100,
-    });
-    return users.data
-      .filter(
-        (user) =>
-          user.roleName.toLowerCase().includes("sales") ||
-          user.department?.toLowerCase().includes("sales"),
-      )
+    const users = await userService.getUserOptions(tenantId);
+    return users
+      .filter((user) => {
+        if (!user.isActive) return false;
+        const permissions = roleService.getCachedRoleById(tenantId, user.roleId)?.permissions ?? [];
+        return user.roleName.toLowerCase().includes("sales") ||
+          user.departmentName?.toLowerCase().includes("sales") ||
+          permissions.includes("*") ||
+          permissions.includes("sales.quotations.create");
+      })
       .map((user) => ({
         id: user.id,
         name: user.name,

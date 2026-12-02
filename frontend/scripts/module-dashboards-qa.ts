@@ -102,7 +102,7 @@ assert.deepEqual(timeSeries(context, [{ date: '2026-01-02', first: 5, second: 3 
 // A fixture returned by the POS service verifies gross/tender aggregation for non-empty data.
 const originalPosSales = posService.sales;
 try {
-  const fixture: PosSale = { id: 'qa-pos-sale', scope, shiftId: 'qa-shift', cashierId: request.user.id, at: '2026-10-09T10:00:00Z', lines: [], payments: [{ method: 'cash', amount: 100 }, { method: 'card', amount: 20 }], discount: 0, couponDiscount: 0, giftUsed: 5, loyaltyUsed: 5, tax: 0, subtotal: 120, total: 110, change: 10, accountingStatus: 'pending' };
+  const fixture: PosSale = { id: 'qa-pos-sale', tenantId: scope.tenantId, branchId: scope.branchId, scope, shiftId: 'qa-shift', cashierId: request.user.id, at: '2026-10-09T10:00:00Z', lines: [], payments: [{ method: 'cash', amount: 100 }, { method: 'card', amount: 20 }], discount: 0, couponDiscount: 0, giftUsed: 5, loyaltyUsed: 5, tax: 0, subtotal: 120, total: 110, change: 10, accountingStatus: 'pending' };
   posService.sales = requested => requested.tenantId === scope.tenantId && requested.branchId === scope.branchId ? [fixture] : [];
   const pos = await load('pos');
   assert.equal(metric(pos, 'Transactions'), 1); assert.equal(metric(pos, 'Average transaction'), 120);
@@ -113,5 +113,5 @@ const panel = await readFile('src/features/dashboard/components/ModuleDashboard.
 assert.ok(panel.includes('Skeleton') && panel.includes('query.isError') && panel.includes('EmptyState'), 'loading/error/empty states');
 assert.ok(panel.includes('lg:grid-cols-2') && panel.includes('min-w-0'), 'responsive grid contains charts');
 const chart = await readFile('src/features/dashboard/components/DashboardChartCard.tsx', 'utf8');
-assert.ok(chart.includes('ResponsiveContainer') && chart.includes('View chart values') && chart.includes('secondaryLabel'), 'responsive accessible multi-series charts');
+assert.ok(chart.includes('ResponsiveContainer') && chart.includes('aria-label') && chart.includes('accessibilityLayer') && chart.includes('secondaryLabel'), 'responsive accessible multi-series charts');
 console.log('Module dashboard QA passed for all 11 applicable overviews. Browser visual QA is separate.');

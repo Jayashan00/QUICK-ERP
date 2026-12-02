@@ -333,7 +333,6 @@ export const ERP_NAVIGATION_SECTIONS: NavigationSectionConfig[] = [
           },
           { label: "Returns", path: "/pos/returns", permission: "pos.view" },
           { label: "Customer Display", path: "/pos/customer-display", permission: "pos.view" },
-          { label: "Kitchen Display", path: "/pos/kitchen", permission: "pos.view" },
           { label: "Web Orders", path: "/pos/web-orders", permission: "pos.view" },
           { label: "POS Settings", path: "/pos/settings", permission: "pos.settings.manage" },
           { label: "POS Reports", path: "/pos/reports", permission: "pos.report.view" },
@@ -358,6 +357,7 @@ export const ERP_NAVIGATION_SECTIONS: NavigationSectionConfig[] = [
             path: "/finance/chart-of-accounts",
             permission: "finance.chart_of_accounts.view",
           },
+          { label: "Posting Defaults", path: "/finance/posting-defaults", permission: "finance.reports.view" },
           { label: "Opening Balances", path: "/finance/opening-balances", permission: "finance.chart_of_accounts.view" },
           {
             label: "Journal Entries",

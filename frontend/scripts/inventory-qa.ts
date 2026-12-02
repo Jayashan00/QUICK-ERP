@@ -308,6 +308,12 @@ await assert.rejects(
   }),
   /active warehouse and location/,
 );
+const countApprovalOnly = await inventorySettingsService.setCountApproval(mainScope, mainBranches, true);
+assert.equal(countApprovalOnly.requireCountApproval, true);
+assert.equal(countApprovalOnly.defaultWarehouseId, inventorySettings.defaultWarehouseId);
+assert.equal(countApprovalOnly.defaultLocationId, inventorySettings.defaultLocationId);
+assert.equal(inventorySettingsService.requiresCountApproval(mainScope), true);
+await inventorySettingsService.setCountApproval(mainScope, mainBranches, inventorySettings.requireCountApproval);
 
 const velocity = await stockVelocityService.list(mainScope, {
   branchId: "branch-001",

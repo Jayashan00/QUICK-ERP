@@ -8,17 +8,16 @@ import {
   Plus,
   Trash2,
   MapPin,
-  Eye,
   Edit,
   Power,
   PowerOff,
   Download,
   FileSpreadsheet,
+  TrendingUp,
 } from 'lucide-react';
 
 import { PageContainer } from '@/shared/components/layout/PageContainer';
 import { PageHeader } from '@/shared/components/layout/PageHeader';
-import { StatCard } from '@/shared/components/cards/StatCard';
 import { DataTable } from '@/shared/components/tables/DataTable';
 import { TableToolbar } from '@/shared/components/tables/TableToolbar';
 import { FilterPanel } from '@/shared/components/tables/FilterPanel';
@@ -37,8 +36,10 @@ import { usePermissions } from '@/core/permissions/permission-context';
 import type { Column } from '@/shared/components/tables/TableHeader';
 import type { DropdownItem } from '@/shared/components/common/Dropdown';
 import type { Supplier, SupplierStatus } from '@/features/suppliers/types/supplier';
+import type { CreateSupplierInput } from '../services/supplierService';
 import { useSuppliers } from '../hooks/useSuppliers';
 import { SupplierStatusBadge } from '../components/SupplierStatusBadge';
+import { SupplierFormModal } from '../components/SupplierFormModal';
 import { useSupplierExport } from '../hooks/useSupplierExport';
 
 export function SupplierListPage() {
@@ -73,12 +74,33 @@ export function SupplierListPage() {
     setPageSize,
     deleteSupplier,
     isDeleting,
+    createSupplier,
     updateSupplier,
     isUpdating,
   } = useSuppliers();
 
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
   const [deletingSupplier, setDeletingSupplier] = useState<Supplier | null>(null);
   const [deactivatingSupplier, setDeactivatingSupplier] = useState<Supplier | null>(null);
+
+  const openCreateModal = () => {
+    setEditingSupplier(null);
+    setIsFormOpen(true);
+  };
+
+  const openEditModal = (supplier: Supplier) => {
+    setEditingSupplier(supplier);
+    setIsFormOpen(true);
+  };
+
+  const handleFormSubmit = async (payload: CreateSupplierInput) => {
+    if (editingSupplier) {
+      await updateSupplier(editingSupplier.id, payload);
+    } else {
+      await createSupplier(payload);
+    }
+  };
 
   // Stats calculation
   const activeCount = suppliers.filter((s) => s.status === 'active').length;
@@ -90,15 +112,10 @@ export function SupplierListPage() {
       key: 'code',
       header: 'Code',
       sortable: true,
-      width: '120px',
       render: (row) => (
-        <button
-          type="button"
-          onClick={() => navigate(`/suppliers/${row.id}`)}
-          className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-slate-800 hover:bg-blue-50 hover:text-blue-700 transition-colors"
-        >
+        <span className="inline-flex whitespace-nowrap rounded-lg bg-purple-50 px-2.5 py-1 font-mono text-xs font-semibold text-[#6d28d9]">
           {row.code}
-        </button>
+        </span>
       ),
     },
     {
@@ -106,15 +123,14 @@ export function SupplierListPage() {
       header: 'Supplier Name',
       sortable: true,
       render: (row) => (
-        <div>
-          <button
-            type="button"
-            onClick={() => navigate(`/suppliers/${row.id}`)}
-            className="text-left font-semibold text-slate-900 hover:text-blue-600 transition-colors"
-          >
-            {row.name}
-          </button>
-          <div className="text-xs text-slate-500">{row.email}</div>
+        <div className="flex items-center gap-3">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#7c3aed] text-xs font-bold text-white shadow-2xs">
+            {row.name.charAt(0).toUpperCase()}
+          </span>
+          <div>
+            <div className="font-semibold text-slate-900">{row.name}</div>
+            <div className="text-xs text-slate-500">{row.email}</div>
+          </div>
         </div>
       ),
     },
@@ -213,7 +229,12 @@ export function SupplierListPage() {
               <Dropdown
                 align="right"
                 trigger={
-                  <Button variant="secondary" leftIcon={<Download size={16} />} isLoading={isExporting}>
+                  <Button
+                    variant="secondary"
+                    className="rounded-xl border-white/80 bg-white/80 shadow-xs backdrop-blur-md hover:bg-white"
+                    leftIcon={<Download size={16} />}
+                    isLoading={isExporting}
+                  >
                     Export
                   </Button>
                 }
@@ -226,8 +247,9 @@ export function SupplierListPage() {
             {canCreate && (
               <Button
                 variant="primary"
+                className="rounded-xl bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white shadow-md shadow-purple-500/20 hover:from-[#7c3aed] hover:to-[#5b21b6]"
                 leftIcon={<Plus size={16} />}
-                onClick={() => navigate('/suppliers/new')}
+                onClick={openCreateModal}
               >
                 Add Supplier
               </Button>
@@ -238,30 +260,51 @@ export function SupplierListPage() {
 
       {/* KPI Stats */}
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          title="Total Suppliers"
-          value={total}
-          icon={<Truck size={20} />}
-          description="Registered vendors"
-        />
-        <StatCard
-          title="Active Vendors"
-          value={activeCount}
-          icon={<CheckCircle2 size={20} className="text-emerald-600" />}
-          change={{ value: 'In good standing', trend: 'up' }}
-        />
-        <StatCard
-          title="Pending Review"
-          value={pendingCount}
-          icon={<Clock size={20} className="text-amber-600" />}
-          description="Awaiting verification"
-        />
-        <StatCard
-          title="Inactive"
-          value={inactiveCount}
-          icon={<XCircle size={20} className="text-slate-400" />}
-          description="Dormant vendors"
-        />
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#6d28d9] text-white shadow-sm">
+            <Truck size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Total Suppliers</span>
+            <div className="mt-1 text-2xl font-bold tracking-tight text-slate-900">{total}</div>
+            <div className="mt-1.5 text-xs font-medium text-slate-600">Registered vendors</div>
+          </div>
+        </div>
+
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#00b85c] text-white shadow-sm">
+            <CheckCircle2 size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Active Vendors</span>
+            <div className="mt-1 text-2xl font-bold tracking-tight text-slate-900">{activeCount}</div>
+            <div className="mt-1.5 flex items-center gap-1 text-xs font-medium text-emerald-700">
+              <TrendingUp size={13} /> In good standing
+            </div>
+          </div>
+        </div>
+
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#f97316] text-white shadow-sm">
+            <Clock size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Pending Review</span>
+            <div className="mt-1 text-2xl font-bold tracking-tight text-slate-900">{pendingCount}</div>
+            <div className="mt-1.5 text-xs font-medium text-slate-600">Awaiting verification</div>
+          </div>
+        </div>
+
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-slate-600 text-white shadow-sm">
+            <XCircle size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Inactive</span>
+            <div className="mt-1 text-2xl font-bold tracking-tight text-slate-900">{inactiveCount}</div>
+            <div className="mt-1.5 text-xs font-medium text-slate-600">Dormant vendors</div>
+          </div>
+        </div>
       </div>
 
       {/* Data Table with Search, Filters, Sorting, and Pagination */}
@@ -294,28 +337,22 @@ export function SupplierListPage() {
                 variant="primary"
                 size="sm"
                 leftIcon={<Plus size={14} />}
-                onClick={() => navigate('/suppliers/new')}
+                onClick={openCreateModal}
               >
                 Add Supplier
               </Button>
             ) : undefined
           }
+          onRowClick={(supplier) => navigate(`/suppliers/${supplier.id}`)}
           rowActions={(supplier) => {
-            const actions: DropdownItem[] = [
-              {
-                key: 'view',
-                label: 'View Details',
-                icon: <Eye size={14} />,
-                onClick: () => navigate(`/suppliers/${supplier.id}`),
-              },
-            ];
+            const actions: DropdownItem[] = [];
 
             if (canEdit) {
               actions.push({
                 key: 'edit',
                 label: 'Edit Supplier',
                 icon: <Edit size={14} />,
-                onClick: () => navigate(`/suppliers/${supplier.id}/edit`),
+                onClick: () => openEditModal(supplier),
               });
 
               if (supplier.status === 'active') {
@@ -420,6 +457,18 @@ export function SupplierListPage() {
           isLoading={isUpdating}
           onConfirm={handleConfirmDeactivate}
           onCancel={() => setDeactivatingSupplier(null)}
+        />
+      )}
+      {(canCreate || canEdit) && (
+        <SupplierFormModal
+          isOpen={isFormOpen}
+          onClose={() => {
+            setIsFormOpen(false);
+            setEditingSupplier(null);
+          }}
+          onSubmit={handleFormSubmit}
+          supplier={editingSupplier}
+          canEditStatus={canEdit}
         />
       )}
     </PageContainer>

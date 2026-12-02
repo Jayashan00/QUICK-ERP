@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Archive, Boxes, CheckCircle2, ClipboardCopy, Download, Edit, Eye, FileSpreadsheet, FileUp, Package, Plus, Power, PowerOff, Trash2, TriangleAlert } from 'lucide-react';
+import { Archive, Boxes, CheckCircle2, Download, Edit, FileSpreadsheet, FileUp, Package, Plus, Power, PowerOff, Trash2, TriangleAlert } from 'lucide-react';
 import { useBranch } from '@/core/branch/branch-context';
 import { useTenantCurrency } from '@/features/settings/finance/currency';
 import { TENANT_PERMISSIONS as PERMISSIONS } from '@/core/permissions';
@@ -9,7 +9,6 @@ import { Card } from '@/shared/components/common/Card';
 import { Button } from '@/shared/components/common/Button';
 import { Dropdown } from '@/shared/components/common/Dropdown';
 import { StatusBadge } from '@/shared/components/common/StatusBadge';
-import { StatCard } from '@/shared/components/cards/StatCard';
 import { ErrorState } from '@/shared/components/feedback/ErrorState';
 import { ConfirmDialog } from '@/shared/components/feedback/ConfirmDialog';
 import { controlBase } from '@/shared/components/forms/controlStyles';
@@ -20,7 +19,6 @@ import { FilterPanel } from '@/shared/components/tables/FilterPanel';
 import { TableToolbar } from '@/shared/components/tables/TableToolbar';
 import type { Column } from '@/shared/components/tables/TableHeader';
 import type { DropdownItem } from '@/shared/components/common/Dropdown';
-import { formatDate } from '@/shared/utils/formatters';
 import { appToast } from '@/shared/utils/toast';
 import { cn } from '@/shared/utils/cn';
 import { downloadCsv, downloadExcel, type ExportColumn } from '@/shared/utils/fileExport';
@@ -28,6 +26,7 @@ import { useProductExport, useProductFilterOptions, useProductMutations, useProd
 import type { ProductExportRow } from '../services/productService';
 import type { InventoryTrackingFilter } from '../services/productService';
 import type { ProductListItem, ProductStatus, ProductType } from '../types/product';
+import { ProductFormModal } from '../components/ProductFormModal';
 
 const typeLabels: Record<ProductType, string> = {
   goods: 'Product',
@@ -52,6 +51,9 @@ export function ProductListPage() {
     type: 'activate' | 'deactivate' | 'archive' | 'delete';
     product: ProductListItem;
   } | null>(null);
+  const [confirmActivateAll, setConfirmActivateAll] = useState(false);
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const filterOptionsQuery = useProductFilterOptions();
   const {
     products,
@@ -86,15 +88,6 @@ export function ProductListPage() {
     (type !== 'all' ? 1 : 0) +
     (inventoryTracking !== 'all' ? 1 : 0);
   const hasActiveFilters = Boolean(search || activeFilterCount);
-
-  const copySku = async (product: ProductListItem) => {
-    try {
-      await navigator.clipboard.writeText(product.sku);
-      appToast.success(`Copied SKU ${product.sku}.`);
-    } catch {
-      appToast.error('Unable to copy the SKU.');
-    }
-  };
 
   const exportColumns: ExportColumn<ProductExportRow>[] = [
     { header: 'Product Name', value: (row) => row.name },
@@ -137,53 +130,70 @@ export function ProductListPage() {
     }
   };
 
+  const activateAll = async () => {
+    try {
+      const count = await mutations.activateAll();
+      appToast.success(count === 0 ? 'All eligible products and services are already active.' : `${count} catalog item${count === 1 ? '' : 's'} activated.`);
+      setConfirmActivateAll(false);
+    } catch (error) {
+      appToast.error(error instanceof Error ? error.message : 'Unable to activate products and services.');
+    }
+  };
+
   const columns: Column<ProductListItem>[] = [
     {
       key: 'name',
       header: 'Product',
       sortable: true,
       render: (product) => (
-        <div className="flex min-w-52 items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
+        <div className="flex items-center gap-3">
+          <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-purple-100 text-[#6d28d9]">
             {product.primaryImage ? (
               <img src={product.primaryImage.previewUrl ?? product.primaryImage.url} alt="" className="h-full w-full object-cover" />
             ) : (
-              <Package size={18} className="text-slate-400" />
+              <Package size={18} />
             )}
           </div>
           <div className="min-w-0">
-            <div className="font-semibold text-blue-600">{product.name}</div>
-            {product.brand && <div className="mt-0.5 text-xs text-slate-500">{product.brand}</div>}
+            <div className="font-semibold text-slate-900">{product.name}</div>
+            <div className="mt-0.5 text-xs text-slate-500">
+              {[product.brand, typeLabels[product.type]].filter(Boolean).join(' • ')}
+            </div>
           </div>
         </div>
       ),
     },
     {
       key: 'sku',
-      header: 'SKU / Barcode',
+      header: 'SKU',
       sortable: true,
       render: (product) => (
-        <div className="min-w-36">
-          <div className="font-mono font-semibold text-slate-700">{product.sku}</div>
-          {product.barcode && <div className="mt-0.5 text-xs text-slate-500">{product.barcode}</div>}
+        <div className="max-w-[190px]">
+          <span
+            className="inline-block max-w-full truncate rounded-lg bg-purple-50 px-2.5 py-1 font-mono text-xs font-semibold text-[#6d28d9]"
+            title={product.sku}
+          >
+            {product.sku}
+          </span>
+          {product.barcode && (
+            <div className="mt-0.5 truncate text-xs text-slate-500">{product.barcode}</div>
+          )}
         </div>
       ),
     },
     {
       key: 'categoryName',
       header: 'Category',
-      render: (product) => <span className="text-slate-700">{product.categoryName}</span>,
-    },
-    {
-      key: 'type',
-      header: 'Type',
-      render: (product) => <span className="text-sm text-slate-600">{typeLabels[product.type]}</span>,
-    },
-    {
-      key: 'uomCode',
-      header: 'UOM',
-      width: '90px',
-      render: (product) => product.type === 'service' ? <span>—</span> : <span title={product.uomName}>{product.uomCode}</span>,
+      render: (product) => (
+        <div>
+          <div className="text-sm font-medium text-slate-800">{product.categoryName}</div>
+          {product.type !== 'service' && product.uomCode && (
+            <div className="text-xs text-slate-500" title={product.uomName}>
+              {product.uomCode}
+            </div>
+          )}
+        </div>
+      ),
     },
     {
       key: 'sellingPrice',
@@ -191,7 +201,7 @@ export function ProductListPage() {
       sortable: true,
       align: 'right',
       render: (product) => (
-        <span className="font-semibold text-slate-900">
+        <span className="whitespace-nowrap font-semibold text-slate-900">
           {currency.formatMoney(product.sellingPrice)}
         </span>
       ),
@@ -200,19 +210,13 @@ export function ProductListPage() {
       key: 'stock',
       header: currentBranch ? `Stock (${currentBranch.code})` : 'Stock',
       render: (product) => product.trackInventory ? (
-        <div>
-          <div className="font-semibold text-slate-900">{product.stock.quantityAvailable} available</div>
+        <div className="whitespace-nowrap">
+          <div className="text-xs font-semibold text-slate-900">{product.stock.quantityAvailable} available</div>
           <StatusBadge status={product.stock.status} className="mt-1" />
         </div>
       ) : (
         <StatusBadge status="not_tracked" label="Not tracked" />
       ),
-    },
-    {
-      key: 'createdAt',
-      header: 'Created',
-      sortable: true,
-      render: (product) => <span className="whitespace-nowrap text-slate-600">{formatDate(product.createdAt)}</span>,
     },
     {
       key: 'status',
@@ -227,14 +231,108 @@ export function ProductListPage() {
       <PageHeader
         title="Products & Services"
         description="Manage tenant product master data, pricing, identifiers and branch stock visibility."
-        actions={(canCreate || canImport || canExport) ? <>{canExport && <Dropdown align="right" trigger={<Button variant="secondary" leftIcon={<Download size={16} />} isLoading={productExport.isExporting}>Export</Button>} items={[{ key: 'csv', label: 'Export CSV', icon: <Download size={14} />, onClick: () => void exportProducts('csv') }, { key: 'excel', label: 'Export Excel', icon: <FileSpreadsheet size={14} />, onClick: () => void exportProducts('excel') }]} />}{canImport && <Button variant="secondary" leftIcon={<FileUp size={16} />} onClick={() => navigate('/products/import')}>Import Products</Button>}{canCreate && <Button leftIcon={<Plus size={16} />} onClick={() => navigate('/products/new')}>Add Product or Service</Button>}</> : undefined}
+        actions={(canCreate || canImport || canExport || canActivate) ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {canExport && (
+              <Dropdown
+                align="right"
+                trigger={
+                  <Button
+                    variant="secondary"
+                    className="rounded-xl border-white/80 bg-white/80 shadow-xs backdrop-blur-md hover:bg-white"
+                    leftIcon={<Download size={16} />}
+                    isLoading={productExport.isExporting}
+                  >
+                    Export
+                  </Button>
+                }
+                items={[
+                  { key: 'csv', label: 'Export CSV', icon: <Download size={14} />, onClick: () => void exportProducts('csv') },
+                  { key: 'excel', label: 'Export Excel', icon: <FileSpreadsheet size={14} />, onClick: () => void exportProducts('excel') },
+                ]}
+              />
+            )}
+            {canActivate && (
+              <Button
+                variant="secondary"
+                className="rounded-xl border-white/80 bg-white/80 shadow-xs backdrop-blur-md hover:bg-white"
+                leftIcon={<Power size={16} />}
+                onClick={() => setConfirmActivateAll(true)}
+              >
+                Activate All
+              </Button>
+            )}
+            {canImport && (
+              <Button
+                variant="secondary"
+                className="rounded-xl border-white/80 bg-white/80 shadow-xs backdrop-blur-md hover:bg-white"
+                leftIcon={<FileUp size={16} />}
+                onClick={() => navigate('/products/import')}
+              >
+                Import Products
+              </Button>
+            )}
+            {canCreate && (
+              <Button
+                variant="primary"
+                className="rounded-xl bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white shadow-md shadow-purple-500/20 hover:from-[#7c3aed] hover:to-[#5b21b6]"
+                leftIcon={<Plus size={16} />}
+                onClick={() => {
+                  setEditingProductId(null);
+                  setIsFormOpen(true);
+                }}
+              >
+                Add Product or Service
+              </Button>
+            )}
+          </div>
+        ) : undefined}
       />
 
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard title="Total Products" value={summary.totalProducts} icon={<Package size={20} />} description="Tenant catalog records" />
-        <StatCard title="Active" value={summary.activeProducts} icon={<CheckCircle2 size={20} className="text-emerald-600" />} description="Available to transactions" />
-        <StatCard title="Inventory Tracked" value={summary.inventoryTrackedProducts} icon={<Boxes size={20} />} description="Stock-controlled items" />
-        <StatCard title="Low / Out of Stock" value={summary.lowStockProducts} icon={<TriangleAlert size={20} className="text-amber-600" />} description={currentBranch?.name ?? 'Selected branch'} />
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#6d28d9] text-white shadow-sm">
+            <Package size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Total Products</span>
+            <p className="mt-1 text-2xl font-bold text-slate-900">{summary.totalProducts}</p>
+            <p className="mt-1 text-xs text-slate-500">Tenant catalog records</p>
+          </div>
+        </div>
+
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#00b85c] text-white shadow-sm">
+            <CheckCircle2 size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Active</span>
+            <p className="mt-1 text-2xl font-bold text-slate-900">{summary.activeProducts}</p>
+            <p className="mt-1 text-xs text-slate-500">Available to transactions</p>
+          </div>
+        </div>
+
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#2563eb] text-white shadow-sm">
+            <Boxes size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Inventory Tracked</span>
+            <p className="mt-1 text-2xl font-bold text-slate-900">{summary.inventoryTrackedProducts}</p>
+            <p className="mt-1 text-xs text-slate-500">Stock-controlled items</p>
+          </div>
+        </div>
+
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#f97316] text-white shadow-sm">
+            <TriangleAlert size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Low / Out of Stock</span>
+            <p className="mt-1 text-2xl font-bold text-slate-900">{summary.lowStockProducts}</p>
+            <p className="mt-1 truncate text-xs text-slate-500">{currentBranch?.name ?? 'Selected branch'}</p>
+          </div>
+        </div>
       </div>
 
       {error ? (
@@ -255,17 +353,15 @@ export function ProductListPage() {
           emptyMessage={hasActiveFilters ? 'Try adjusting the product filters.' : 'No product master records are available for this tenant.'}
           emptyAction={hasActiveFilters ? <Button variant="secondary" size="sm" onClick={resetFilters}>Reset Filters</Button> : undefined}
           rowActions={(product): DropdownItem[] => {
-            const actions: DropdownItem[] = [{
-              key: 'view',
-              label: 'View Details',
-              icon: <Eye size={14} />,
-              onClick: () => navigate(`/products/${product.id}`),
-            }];
+            const actions: DropdownItem[] = [];
             if (canEdit) actions.push({
               key: 'edit',
               label: 'Edit Product',
               icon: <Edit size={14} />,
-              onClick: () => navigate(`/products/${product.id}/edit`),
+              onClick: () => {
+                setEditingProductId(product.id);
+                setIsFormOpen(true);
+              },
             });
             if (canActivate && product.status !== 'archived') actions.push({
               key: product.status === 'active' ? 'deactivate' : 'activate',
@@ -285,12 +381,6 @@ export function ProductListPage() {
               icon: <Trash2 size={14} />,
               danger: true,
               onClick: () => setPendingAction({ type: 'delete', product }),
-            });
-            actions.push({
-              key: 'copy-sku',
-              label: 'Copy SKU',
-              icon: <ClipboardCopy size={14} />,
-              onClick: () => void copySku(product),
             });
             return actions;
           }}
@@ -353,6 +443,16 @@ export function ProductListPage() {
       )}
 
       <ConfirmDialog
+        isOpen={confirmActivateAll}
+        title="Activate All Products and Services"
+        message="Activate every Draft and Inactive product and service in this company, including items on other pages? Archived items will remain archived."
+        confirmLabel="Activate All"
+        isLoading={mutations.isChangingStatus}
+        onCancel={() => setConfirmActivateAll(false)}
+        onConfirm={() => void activateAll()}
+      />
+
+      <ConfirmDialog
         isOpen={Boolean(pendingAction)}
         title={pendingAction ? `${pendingAction.type[0].toUpperCase()}${pendingAction.type.slice(1)} Product` : 'Update Product'}
         message={pendingAction?.type === 'delete'
@@ -367,6 +467,16 @@ export function ProductListPage() {
         onConfirm={() => void confirmProductAction()}
       />
 
+      {(canCreate || canEdit) && (
+        <ProductFormModal
+          isOpen={isFormOpen}
+          onClose={() => {
+            setIsFormOpen(false);
+            setEditingProductId(null);
+          }}
+          productId={editingProductId}
+        />
+      )}
     </PageContainer>
   );
 }

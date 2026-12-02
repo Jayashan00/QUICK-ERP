@@ -2,10 +2,9 @@ import { formatDateTime } from '@/shared/utils/formatters';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { TenantLink as Link } from '@/core/routing';
-import { RefreshCw, CircleDollarSign, ShoppingCart, Users, Boxes, ClipboardCheck, Target, BriefcaseBusiness } from 'lucide-react';
+import { RefreshCw, CircleDollarSign, ShoppingCart, Users, Boxes, ClipboardCheck, Target, BriefcaseBusiness, TrendingUp, TrendingDown } from 'lucide-react';
 import { PageContainer } from '@/shared/components/layout/PageContainer';
 import { PageHeader } from '@/shared/components/layout/PageHeader';
-import { StatCard } from '@/shared/components/cards/StatCard';
 import { SummaryCard } from '@/shared/components/cards/SummaryCard';
 import { Button } from '@/shared/components/common/Button';
 import { StatusBadge } from '@/shared/components/common/StatusBadge';
@@ -28,6 +27,15 @@ import { dashboardPeriods, periodRange } from '../utils/period';
 import type { DashboardPeriod } from '../types/dashboard';
 
 const icons = { revenue: CircleDollarSign, pos: ShoppingCart, orders: ShoppingCart, customers: Users, receivables: CircleDollarSign, stock: Boxes, approvals: ClipboardCheck, employees: Users, projects: BriefcaseBusiness, leads: Users, opportunities: Target };
+const metricColors: Record<string, string> = {
+  revenue: 'bg-[#6d28d9]',
+  pos: 'bg-[#00b85c]',
+  orders: 'bg-[#7c3aed]',
+  customers: 'bg-[#0284c7]',
+  receivables: 'bg-[#f97316]',
+  stock: 'bg-[#e11d48]',
+  approvals: 'bg-[#6d28d9]',
+};
 export function DashboardPage() {
   const { user } = useAuth(); const { currentBranch } = useBranch(); const { currentTenant } = useTenant(); const { hasPermission, hasAllPermissions } = usePermissions();
   const [period, setPeriod] = useState<DashboardPeriod>('month');
@@ -60,16 +68,79 @@ export function DashboardPage() {
   return <PageContainer>
     <PageHeader title={`Welcome back, ${user?.name ?? 'User'}`} description={`${currentTenant?.name ?? 'Company'} overview for ${currentBranch?.name ?? 'your active branch'} · ${range.dateFrom} to ${range.dateTo}`} actions={<>
       <label htmlFor="dashboard-period" className="sr-only">Dashboard period</label>
-      <select id="dashboard-period" value={period} onChange={event => setPeriod(event.target.value as DashboardPeriod)} className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm focus-visible:outline-blue-600">{dashboardPeriods.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
-      <Button variant="secondary" onClick={() => void handleRefresh()} disabled={isFetching || isRefreshing} isLoading={isRefreshing} leftIcon={<RefreshCw size={16} className={isRefreshing ? 'animate-spin' : ''} aria-hidden="true" />}>Refresh</Button>
+      <select id="dashboard-period" value={period} onChange={event => setPeriod(event.target.value as DashboardPeriod)} className="h-9 rounded-xl border border-white/80 bg-white/80 px-3 text-xs font-semibold text-slate-700 shadow-xs backdrop-blur-md focus-visible:outline-purple-600">{dashboardPeriods.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
+      {hasPermission('sales.view') && (
+        <Link to="/sales/invoices" className="hidden h-9 items-center gap-1.5 rounded-xl border border-white/80 bg-white/75 px-3.5 text-xs font-semibold text-slate-700 shadow-xs backdrop-blur-md transition-all hover:border-purple-300 hover:bg-white hover:text-[#6d28d9] sm:inline-flex">
+          <CircleDollarSign size={14} aria-hidden="true" />
+          Invoices
+        </Link>
+      )}
+      {hasPermission('pos.view') && (
+        <Link to="/pos/terminal" className="hidden h-9 items-center gap-1.5 rounded-xl border border-white/80 bg-white/75 px-3.5 text-xs font-semibold text-slate-700 shadow-xs backdrop-blur-md transition-all hover:border-purple-300 hover:bg-white hover:text-[#6d28d9] sm:inline-flex">
+          <ShoppingCart size={14} aria-hidden="true" />
+          POS
+        </Link>
+      )}
+      <Button variant="secondary" onClick={() => void handleRefresh()} disabled={isFetching || isRefreshing} isLoading={isRefreshing} className="rounded-xl border-white/80 bg-white/80 shadow-xs backdrop-blur-md hover:bg-white" leftIcon={<RefreshCw size={15} className={isRefreshing ? 'animate-spin' : ''} aria-hidden="true" />}>Refresh</Button>
     </>} />
-    <div className="mb-6 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500"><p>Active branch scope · Change branch using the global branch selector. Balances and approvals show current state.</p>{period === 'custom' && <DateRangePicker startDate={custom.dateFrom} endDate={custom.dateTo} onStartDateChange={dateFrom => setCustom(value => ({ ...value, dateFrom }))} onEndDateChange={dateTo => setCustom(value => ({ ...value, dateTo }))} />}</div>
-    {isLoading ? <div role="status" aria-label="Loading dashboard" className="space-y-6"><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{Array.from({ length: 4 }, (_, index) => <Skeleton key={index} height={144} />)}</div><div className="grid gap-6 lg:grid-cols-2"><Skeleton height={340} /><Skeleton height={340} /><Skeleton height={280} /><Skeleton height={280} /></div></div> : error ? <ErrorState message={error instanceof Error ? error.message : 'Unable to load the dashboard.'} onRetry={() => void refetch()} /> : !data ? <EmptyState title="No dashboard data" message="Select an available tenant branch to view your dashboard." /> : <div className="space-y-6" aria-busy={isFetching}>
+    {period === 'custom' && (
+      <div className="glass-card mb-6 inline-flex rounded-2xl p-3">
+        <DateRangePicker startDate={custom.dateFrom} endDate={custom.dateTo} onStartDateChange={dateFrom => setCustom(value => ({ ...value, dateFrom }))} onEndDateChange={dateTo => setCustom(value => ({ ...value, dateTo }))} />
+      </div>
+    )}
+    {isLoading ? <div role="status" aria-label="Loading dashboard" className="space-y-6"><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{Array.from({ length: 6 }, (_, index) => <Skeleton key={index} height={128} />)}</div><div className="grid gap-6 lg:grid-cols-2"><Skeleton height={340} /><Skeleton height={340} /><Skeleton height={280} /><Skeleton height={280} /></div></div> : error ? <ErrorState message={error instanceof Error ? error.message : 'Unable to load the dashboard.'} onRetry={() => void refetch()} /> : !data ? <EmptyState title="No dashboard data" message="Select an available tenant branch to view your dashboard." /> : <div className="space-y-6" aria-busy={isFetching}>
       {data.errors.length > 0 && <ErrorState message={`Some sections could not load: ${data.errors.join(', ')}.`} onRetry={() => void refetch()} />}
-      {data.metrics.length > 0 ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">{data.metrics.map(metric => { const Icon = icons[metric.key as keyof typeof icons] ?? ClipboardCheck; return <StatCard key={metric.key} title={metric.label} value={metric.currency ? formatMoney(metric.value) : metric.value.toLocaleString()} change={metric.change} description={metric.description} icon={<Icon size={20} aria-hidden="true" />} />; })}</div> : !data.errors.length && !canApprove && !data.finance && !data.attendance && !data.pipeline && !data.projects && !data.pos && !data.activity && <EmptyState title="No dashboard widgets available" message="Your permissions do not provide access to operational dashboard data." />}
+      {data.metrics.length > 0 ? (
+        <div className={`grid gap-4 sm:grid-cols-2 ${data.metrics.length <= 4 ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`}>
+          {data.metrics.map(metric => {
+            const Icon = icons[metric.key as keyof typeof icons] ?? ClipboardCheck;
+            const iconBg = metricColors[metric.key] ?? 'bg-[#6d28d9]';
+            const displayValue = metric.currency ? formatMoney(metric.value) : metric.value.toLocaleString();
+            return (
+              <div key={metric.key} className="glass-card flex items-start gap-4 rounded-2xl p-5">
+                <div className={`flex size-12 shrink-0 items-center justify-center rounded-full text-white shadow-sm ${iconBg}`}>
+                  <Icon size={22} aria-hidden="true" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                    {metric.label}
+                  </span>
+                  <div className="mt-1 truncate text-2xl font-bold tracking-tight text-slate-900">
+                    {displayValue}
+                  </div>
+                  {metric.change ? (
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+                      {metric.change.trend === 'up' && <TrendingUp size={13} className="text-emerald-600" />}
+                      {metric.change.trend === 'down' && <TrendingDown size={13} className="text-rose-600" />}
+                      <span
+                        className={
+                          metric.change.trend === 'up'
+                            ? 'font-semibold text-emerald-700'
+                            : metric.change.trend === 'down'
+                              ? 'font-semibold text-rose-700'
+                              : 'font-semibold text-slate-600'
+                        }
+                      >
+                        {metric.change.value}
+                      </span>
+                      {metric.change.label && <span className="text-slate-500">{metric.change.label}</span>}
+                    </div>
+                  ) : metric.description ? (
+                    <div className="mt-2 truncate text-xs font-medium text-slate-600">{metric.description}</div>
+                  ) : null}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : !data.errors.length && !canApprove && !data.finance && !data.attendance && !data.pipeline && !data.projects && !data.pos && !data.activity && <EmptyState title="No dashboard widgets available" message="Your permissions do not provide access to operational dashboard data." />}
+      {(data.revenue || data.branches) && (
+        <div className="grid min-w-0 gap-6 lg:grid-cols-12 [&>*]:min-w-0">
+          {data.revenue && <DashboardChartCard title="Revenue Trend" subtitle="Invoiced sales · selected period" data={data.revenue} kind="area" currency={currencyCode} valueFormatter={formatMoney} className={data.branches ? 'lg:col-span-7' : 'lg:col-span-12'} emptyMessage="No sales recorded for this period." />}
+          {data.branches && <DashboardChartCard title="Revenue by Branch" subtitle="Company comparison · permitted branches only" data={data.branches} currency={currencyCode} valueFormatter={formatMoney} className={data.revenue ? 'lg:col-span-5' : 'lg:col-span-12'} emptyMessage="No sales recorded across permitted branches for this period." />}
+        </div>
+      )}
       <div className="grid min-w-0 gap-6 lg:grid-cols-2 xl:grid-cols-3 [&>*]:min-w-0">
-        {data.revenue && <DashboardChartCard title="Revenue Trend" subtitle="Invoiced sales · selected period" data={data.revenue} kind="area" currency={currencyCode} valueFormatter={formatMoney} className="lg:col-span-2" emptyMessage="No sales recorded for this period." />}
-        {data.branches && <DashboardChartCard title="Revenue by Branch" subtitle="Company comparison · permitted branches only" data={data.branches} currency={currencyCode} valueFormatter={formatMoney} emptyMessage="No sales recorded across permitted branches for this period." />}
         {data.pipeline && <DashboardChartCard title="CRM & Sales Pipeline" subtitle="New leads / quotations in period; open opportunities now" data={data.pipeline} action={link('/crm/opportunities', 'View Opportunities', 'crm.opportunities.view')} />}
         {data.followUps && <DashboardAttention title="Follow-ups Due" items={data.followUps} />}
         {data.stock && <DashboardChartCard title="Inventory Health" subtitle="Current product / location stock balances" kind="donut" data={data.stock} action={link('/inventory/stocks', 'View Inventory', 'inventory.stock.view')} />}

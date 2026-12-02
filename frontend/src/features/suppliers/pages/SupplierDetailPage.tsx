@@ -17,7 +17,9 @@ import { PERMISSIONS } from '@/core/permissions/permissionConstants';
 
 import { useSupplier } from '../hooks/useSupplier';
 import { useSuppliers } from '../hooks/useSuppliers';
+import type { CreateSupplierInput } from '../services/supplierService';
 import { SupplierOverview } from '../components/SupplierOverview';
+import { SupplierFormModal } from '../components/SupplierFormModal';
 import { SupplierDocuments } from '../components/SupplierDocuments';
 import { SupplierNotes } from '../components/SupplierNotes';
 import { SupplierStatusBadge } from '../components/SupplierStatusBadge';
@@ -40,8 +42,14 @@ export function SupplierDetailPage() {
   const { supplier, isLoading, error, refetch } = useSupplier(id);
   const { deleteSupplier, updateSupplier, isDeleting, isUpdating } = useSuppliers();
 
+  const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [isDeactivateOpen, setIsDeactivateOpen] = useState(false);
+
+  const handleEditSubmit = async (payload: CreateSupplierInput) => {
+    if (!supplier) return;
+    await updateSupplier(supplier.id, payload);
+  };
 
   const handleActivate = async () => {
     if (!supplier) return;
@@ -127,8 +135,9 @@ export function SupplierDetailPage() {
     <PageContainer>
       <div className="mb-4">
         <Button
-          variant="ghost"
+          variant="secondary"
           size="sm"
+          className="rounded-xl border-white/80 bg-white/80 shadow-xs backdrop-blur-md hover:bg-white"
           leftIcon={<ArrowLeft size={16} />}
           onClick={() => navigate('/suppliers')}
         >
@@ -140,12 +149,13 @@ export function SupplierDetailPage() {
         title={supplier.name}
         description={`Code: ${supplier.code} • ${location || 'Location unassigned'}`}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <SupplierStatusBadge status={supplier.status} />
 
             {canEdit && supplier.status === 'active' && (
               <Button
                 variant="secondary"
+                className="rounded-xl border-white/80 bg-white/80 shadow-xs backdrop-blur-md hover:bg-white"
                 leftIcon={<PowerOff size={16} />}
                 onClick={() => setIsDeactivateOpen(true)}
               >
@@ -156,6 +166,7 @@ export function SupplierDetailPage() {
             {canEdit && supplier.status === 'inactive' && (
               <Button
                 variant="secondary"
+                className="rounded-xl border-white/80 bg-white/80 shadow-xs backdrop-blur-md hover:bg-white"
                 leftIcon={<Power size={16} />}
                 onClick={() => void handleActivate()}
                 isLoading={isUpdating}
@@ -166,9 +177,10 @@ export function SupplierDetailPage() {
 
             {canEdit && (
               <Button
-                variant="secondary"
+                variant="primary"
+                className="rounded-xl bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white shadow-md shadow-purple-500/20 hover:from-[#7c3aed] hover:to-[#5b21b6]"
                 leftIcon={<Edit size={16} />}
-                onClick={() => navigate(`/suppliers/${supplier.id}/edit`)}
+                onClick={() => setIsEditOpen(true)}
               >
                 Edit Supplier
               </Button>
@@ -177,9 +189,9 @@ export function SupplierDetailPage() {
             {canDelete && (
               <Button
                 variant="secondary"
+                className="rounded-xl border-white/80 bg-white/80 text-red-600 shadow-xs backdrop-blur-md hover:bg-red-50 hover:text-red-700"
                 leftIcon={<Trash2 size={16} />}
                 onClick={() => setIsDeleteOpen(true)}
-                className="text-red-600 hover:bg-red-50 hover:text-red-700"
               >
                 Delete
               </Button>
@@ -224,6 +236,15 @@ export function SupplierDetailPage() {
           isLoading={isUpdating}
           onConfirm={handleDeactivate}
           onCancel={() => setIsDeactivateOpen(false)}
+        />
+      )}
+      {canEdit && (
+        <SupplierFormModal
+          isOpen={isEditOpen}
+          onClose={() => setIsEditOpen(false)}
+          onSubmit={handleEditSubmit}
+          supplier={supplier}
+          canEditStatus={canEdit}
         />
       )}
     </PageContainer>

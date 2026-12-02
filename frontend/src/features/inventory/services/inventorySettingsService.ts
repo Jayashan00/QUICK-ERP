@@ -139,6 +139,21 @@ export const inventorySettingsService = {
     return { ...next };
   },
 
+  async setCountApproval(
+    scope: TenantBranchScope,
+    permittedBranchIds: string[],
+    required: boolean,
+  ): Promise<InventorySettings> {
+    requireScope(scope, permittedBranchIds);
+    await wait();
+    const existing = find(scope) ?? defaults(scope);
+    const next = { ...existing, requireCountApproval: required, updatedAt: new Date().toISOString() };
+    settings = settings.some((item) => item.id === existing.id)
+      ? settings.map((item) => item.id === existing.id ? next : item)
+      : [...settings, next];
+    return { ...next };
+  },
+
   requiresCountApproval(scope: TenantBranchScope): boolean {
     return find(scope)?.requireCountApproval ?? true;
   },

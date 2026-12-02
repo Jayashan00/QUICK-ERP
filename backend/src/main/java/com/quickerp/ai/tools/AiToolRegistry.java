@@ -59,6 +59,7 @@ public final class AiToolRegistry {
             case "get_platform_usage_summary" -> { string(properties, "name", "Company name or part of name"); integer(properties, "limit"); }
             case "get_platform_tenants" -> { string(properties, "name", "Company name or part of name"); string(properties, "status", "active, pending, suspended or expired"); integer(properties, "limit"); }
             case "get_resource_schema" -> { string(properties, "resource", "Resource key from discover_erp_resources"); required(out, "resource"); }
+            case "get_product_stock" -> { string(properties, "search", "Product name, SKU or code"); required(out, "search"); }
             case "resolve_erp_branch" -> { string(properties, "name", "Permitted branch name or code"); required(out, "name"); }
             case "resolve_erp_period" -> {
                 string(properties, "period", "today, yesterday, this_week, last_week, this_month, last_month, this_quarter, last_quarter, this_year, last_year, last_n_days, last_n_months, this_financial_year, or last_financial_year");

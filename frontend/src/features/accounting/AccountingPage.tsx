@@ -2,7 +2,7 @@ import { formatDateTime } from '@/shared/utils/formatters';
 import { ModuleDashboardPage } from '@/features/dashboard/components/ModuleDashboard';
 import { useSearchParams } from 'react-router-dom';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Check, CheckCircle2, History, Pencil, Plus, RotateCcw, Send, Trash2, Upload, XCircle } from 'lucide-react';
+import { Check, CheckCircle2, History, Landmark, Layers, Pencil, Plus, RotateCcw, Send, Trash2, Upload, XCircle } from 'lucide-react';
 import { PostingDefaultsPanel } from './PostingDefaultsPanel';
 import { PayrollAccountingPanel } from '@/features/hr/PayrollCommissionPanel';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -40,10 +40,10 @@ const titles: Record<string, string> = { dashboard: 'Accounting dashboard', 'inv
 type Cell = ReactNode;
 type Row = { key: string; cells: Cell[] };
 function Table({ headers, rows, empty = 'No records for these filters.' }: { headers: string[]; rows: Row[]; empty?: string }) { const [searchParams, setSearchParams] = useSearchParams(); const recordId = searchParams.get('record'); const visibleRows = recordId ? rows.filter(row => row.key === recordId) : rows;
-  return <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">{recordId && <Button variant="ghost" size="sm" onClick={() => { const next = new URLSearchParams(searchParams); next.delete('record'); setSearchParams(next); }}>Show all records</Button>}<table className="min-w-full divide-y divide-slate-200 text-left text-sm"><thead className="bg-slate-50"><tr>{headers.map((header) => <th key={header} scope="col" className="whitespace-nowrap px-4 py-3 font-semibold text-slate-700">{header}</th>)}</tr></thead><tbody className="divide-y divide-slate-100">{visibleRows.map((row) => <tr key={row.key}>{row.cells.map((cell, index) => <td key={index} className="whitespace-nowrap px-4 py-3 text-slate-700">{cell}</td>)}</tr>)}</tbody></table>{visibleRows.length === 0 && <p className="p-8 text-center text-sm text-slate-500">{empty}</p>}</div>;
+  return <div className="glass-card overflow-hidden rounded-2xl"><div className="overflow-x-auto">{recordId && <Button variant="ghost" size="sm" onClick={() => { const next = new URLSearchParams(searchParams); next.delete('record'); setSearchParams(next); }}>Show all records</Button>}<table className="data-table"><thead><tr>{headers.map((header) => <th key={header} scope="col">{header}</th>)}</tr></thead><tbody>{visibleRows.map((row) => <tr key={row.key}>{row.cells.map((cell, index) => <td key={index}>{cell}</td>)}</tr>)}</tbody></table>{visibleRows.length === 0 && <p className="p-8 text-center text-sm text-slate-500">{empty}</p>}</div></div>;
 }
-function Badge({ children }: { children: ReactNode }) { return <span className="inline-flex rounded-full bg-slate-100 px-2 py-1 text-xs font-medium capitalize text-slate-700">{children}</span>; }
-function Metric({ label, value }: { label: string; value: string }) { return <Card><p className="text-sm text-slate-500">{label}</p><p className="mt-2 text-2xl font-semibold text-slate-900">{value}</p></Card>; }
+function Badge({ children }: { children: ReactNode }) { return <span className="inline-flex rounded-full bg-purple-50 px-2.5 py-0.5 text-xs font-semibold capitalize text-[#6d28d9]">{children}</span>; }
+function Metric({ label, value }: { label: string; value: string }) { return <Card className="glass-card rounded-2xl p-5"><p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{label}</p><p className="mt-2 text-2xl font-bold text-slate-900">{value}</p></Card>; }
 
 function AccountingPageWorkspace({ section }: { section: string }) {
   const [searchParams] = useSearchParams();
@@ -66,6 +66,8 @@ function AccountingPageWorkspace({ section }: { section: string }) {
   const [editingOpening, setEditingOpening] = useState<OpeningBalance | undefined>();
   const [selectedHandoff, setSelectedHandoff] = useState<ReturnType<typeof accountingService.handoffs>[number] | null>(null);
   const [settlementDocumentId, setSettlementDocumentId] = useState('');
+  const [correctionInvoiceId, setCorrectionInvoiceId] = useState('');
+  const [correctionAccountId, setCorrectionAccountId] = useState('');
   const [confirm, setConfirm] = useState<{ title: string; message: string; action: () => Promise<unknown> | unknown; confirmLabel?: string; variant?: 'danger' | 'warning' | 'primary'; successMessage?: string } | null>(null);
   const scope: AccountingScope = { tenantId: tenantId ?? '', branchId: branchId ?? '', permittedBranchIds: branches.map((branch) => branch.id) };
   const actor: Actor = { id: user?.id ?? 'unknown', name: user?.name ?? 'Unknown user' };
@@ -113,13 +115,174 @@ function AccountingPageWorkspace({ section }: { section: string }) {
       if (accountStatusFilter === 'inactive' && row.active) return false;
       return true;
     });
-    content = <><div className="mb-4 flex flex-wrap items-center justify-between gap-2"><p className="text-sm text-slate-500">Showing {filteredAccounts.length} of {accounts.length} accounts</p>{can(PERMISSIONS.FINANCE.CHART_OF_ACCOUNTS_CREATE) && <Button leftIcon={<Plus size={16} />} onClick={() => { setEditingAccount(undefined); setModal('account'); }}>Add account</Button>}</div><Table headers={['Code', 'Name', 'Type', 'Cash / bank', 'Parent', 'Cash flow', 'Status', 'Actions']} rows={filteredAccounts.map((row) => ({ key: row.id, cells: [row.code, row.name, row.type, row.cashKind ?? '—', row.parentId ? accountName(row.parentId) : '—', row.cashFlowCategory ?? 'Unclassified', <Badge>{row.active ? 'Active' : 'Inactive'}</Badge>, can(PERMISSIONS.FINANCE.CHART_OF_ACCOUNTS_EDIT) ? <Button size="sm" variant="secondary" className="border-slate-300 text-slate-700 hover:bg-slate-50 shadow-sm" leftIcon={<Pencil size={13} className="text-slate-500" />} onClick={() => { setEditingAccount(row); setModal('account'); }}>Edit</Button> : '—'] }))} /></>;
+    const activeAccountsCount = accounts.filter((r) => r.active).length;
+    const cashBankCount = accounts.filter((r) => Boolean(r.cashKind)).length;
+    content = (
+      <div className="space-y-6">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+            <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#6d28d9] text-white shadow-sm">
+              <Layers size={22} aria-hidden="true" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Total Accounts</span>
+              <p className="mt-1 text-2xl font-bold text-slate-900">{accounts.length}</p>
+              <p className="mt-1 text-xs text-slate-500">In company chart</p>
+            </div>
+          </div>
+          <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+            <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#00b85c] text-white shadow-sm">
+              <CheckCircle2 size={22} aria-hidden="true" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Active Accounts</span>
+              <p className="mt-1 text-2xl font-bold text-slate-900">{activeAccountsCount}</p>
+              <p className="mt-1 text-xs text-slate-500">Available for posting</p>
+            </div>
+          </div>
+          <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+            <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#2563eb] text-white shadow-sm">
+              <Landmark size={22} aria-hidden="true" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Cash / Bank</span>
+              <p className="mt-1 text-2xl font-bold text-slate-900">{cashBankCount}</p>
+              <p className="mt-1 text-xs text-slate-500">Treasury &amp; settlement accounts</p>
+            </div>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-medium text-slate-500">Showing {filteredAccounts.length} of {accounts.length} accounts</p>
+          {can(PERMISSIONS.FINANCE.CHART_OF_ACCOUNTS_CREATE) && (
+            <Button
+              variant="primary"
+              className="rounded-xl bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white shadow-md shadow-purple-500/20 hover:from-[#7c3aed] hover:to-[#5b21b6]"
+              leftIcon={<Plus size={16} />}
+              onClick={() => { setEditingAccount(undefined); setModal('account'); }}
+            >
+              Add account
+            </Button>
+          )}
+        </div>
+        <Table
+          headers={['Code', 'Name', 'Type', 'Cash / bank', 'Parent', 'Cash flow', 'Status', 'Actions']}
+          rows={filteredAccounts.map((row) => ({
+            key: row.id,
+            cells: [
+              <span className="inline-flex rounded-lg bg-purple-50 px-2.5 py-0.5 font-mono text-xs font-semibold text-[#6d28d9]">{row.code}</span>,
+              <div className="flex items-center gap-2.5"><span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-[#7c3aed] text-[11px] font-bold text-white">{row.name.charAt(0).toUpperCase()}</span><span className="font-semibold text-slate-900">{row.name}</span></div>,
+              <span className="capitalize text-slate-700">{row.type}</span>,
+              row.cashKind ?? '—',
+              row.parentId ? accountName(row.parentId) : '—',
+              <span className="capitalize text-slate-600">{row.cashFlowCategory ?? 'Unclassified'}</span>,
+              <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${row.active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>{row.active ? 'Active' : 'Inactive'}</span>,
+              can(PERMISSIONS.FINANCE.CHART_OF_ACCOUNTS_EDIT) ? (
+                <button
+                  type="button"
+                  title="Edit account"
+                  aria-label={`Edit ${row.name}`}
+                  className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:border-purple-200 hover:bg-purple-50 hover:text-[#6d28d9]"
+                  onClick={() => { setEditingAccount(row); setModal('account'); }}
+                >
+                  <Pencil size={14} />
+                </button>
+              ) : '—',
+            ],
+          }))}
+        />
+      </div>
+    );
   } else if (section === 'opening') {
     const rows = accountingService.openingBalances(scope, filters);
     content = <><div className="mb-4 flex justify-end">{can(PERMISSIONS.FINANCE.CHART_OF_ACCOUNTS_CREATE) && <Button leftIcon={<Plus size={16} />} onClick={() => { setEditingOpening(undefined); setModal('opening'); }}>Add opening balance</Button>}</div><Table headers={['Date', 'Reference', 'Account', 'Party', 'Debit', 'Credit', 'History', 'Actions']} rows={rows.map((row) => ({ key: row.id, cells: [row.date, row.reference, accountName(row.accountId), row.partyId || '—', row.side === 'debit' ? money(row.amount) : '—', row.side === 'credit' ? money(row.amount) : '—', `${row.history.length} event(s)`, <div className="flex items-center gap-2"><Button size="sm" variant="secondary" className="border-slate-300 text-slate-700 hover:bg-slate-50 shadow-sm" leftIcon={<History size={13} className="text-slate-500" />} onClick={() => { setEditingOpening(row); setModal('history'); }}>History</Button>{can(PERMISSIONS.FINANCE.CHART_OF_ACCOUNTS_EDIT) && <Button size="sm" variant="secondary" className="border-blue-200 text-blue-700 hover:bg-blue-50 hover:border-blue-300 shadow-sm" leftIcon={<Pencil size={13} className="text-blue-600" />} onClick={() => { setEditingOpening(row); setModal('opening'); }}>Edit</Button>}{(can(PERMISSIONS.FINANCE.CHART_OF_ACCOUNTS_DELETE) || can(PERMISSIONS.FINANCE.CHART_OF_ACCOUNTS_EDIT)) && <Button size="sm" variant="secondary" className="border-red-200 text-red-600 hover:bg-red-50 hover:border-red-300 hover:text-red-700 shadow-sm" leftIcon={<Trash2 size={13} className="text-red-500" />} onClick={() => setConfirm({ title: 'Delete opening balance', message: `Are you sure you want to delete opening balance "${row.reference}"? This action cannot be undone.`, confirmLabel: 'Delete', variant: 'danger', action: () => accountingService.deleteOpeningBalance(scope, actor, row.id), successMessage: 'Opening balance deleted.' })}>Delete</Button>}</div>] }))} /></>;
   } else if (section === 'journals') {
     const rows = accountingService.journals(scope, filters);
-    content = <><div className="mb-4 flex flex-wrap justify-end gap-2"><Link to="/finance/import"><Button variant="secondary" leftIcon={<Upload size={15} />}>Import journals</Button></Link>{can(PERMISSIONS.FINANCE.JOURNALS_CREATE) && <Button leftIcon={<Plus size={16} />} onClick={() => { setEditingJournal(undefined); setModal('journal'); }}>New journal</Button>}</div><Table headers={['Date', 'Reference', 'Notes', 'Debit', 'Credit', 'Status', 'History', 'Actions']} rows={rows.map((row) => { const debit = row.lines.reduce((sum, line) => sum + line.debit, 0); return { key: row.id, cells: [row.date, row.reference, row.notes, money(debit), money(row.lines.reduce((sum, line) => sum + line.credit, 0)), <Badge>{row.status.replace('_', ' ')}</Badge>, `${row.history.length} event(s)`, <div className="flex flex-wrap items-center gap-1.5"><Button size="sm" variant="secondary" className="border-slate-300 text-slate-700 hover:bg-slate-50 shadow-sm" leftIcon={<History size={13} className="text-slate-500" />} onClick={() => { setEditingJournal(row); setModal('history'); }}>History</Button>{['draft', 'rejected'].includes(row.status) && can(PERMISSIONS.FINANCE.JOURNALS_EDIT) && <Button size="sm" variant="secondary" className="border-blue-200 text-blue-700 hover:bg-blue-50 hover:border-blue-300 shadow-sm font-medium" leftIcon={<Pencil size={13} className="text-blue-600" />} onClick={() => { setEditingJournal(row); setModal('journal'); }}>Edit</Button>}{row.status === 'draft' && can(PERMISSIONS.FINANCE.JOURNALS_EDIT) && <Button size="sm" variant="secondary" className="border-amber-300 text-amber-800 hover:bg-amber-50 hover:border-amber-400 shadow-sm font-medium" leftIcon={<Send size={13} className="text-amber-700" />} onClick={() => journalAction(row, 'pending_approval')}>Submit</Button>}{row.status === 'pending_approval' && can(PERMISSIONS.FINANCE.JOURNALS_APPROVE) && <><Button size="sm" variant="secondary" className="border-emerald-300 text-emerald-800 hover:bg-emerald-50 hover:border-emerald-400 shadow-sm font-medium" leftIcon={<CheckCircle2 size={13} className="text-emerald-700" />} onClick={() => journalAction(row, 'approved')}>Approve</Button><Button size="sm" variant="secondary" className="border-red-200 text-red-700 hover:bg-red-50 hover:border-red-300 shadow-sm font-medium" leftIcon={<XCircle size={13} className="text-red-600" />} onClick={() => journalAction(row, 'rejected')}>Reject</Button></>}{row.status === 'approved' && can(PERMISSIONS.FINANCE.JOURNALS_POST) && <Button size="sm" variant="secondary" className="border-blue-300 text-blue-800 hover:bg-blue-50 hover:border-blue-400 shadow-sm font-medium" leftIcon={<Check size={13} className="text-blue-700" />} onClick={() => journalAction(row, 'posted')}>Post</Button>}{row.status === 'posted' && can(PERMISSIONS.FINANCE.JOURNALS_POST) && <Button size="sm" variant="secondary" className="border-amber-300 text-amber-800 hover:bg-amber-50 hover:border-amber-400 shadow-sm font-medium" leftIcon={<RotateCcw size={13} className="text-amber-700" />} onClick={() => journalAction(row, 'reversed')}>Reverse</Button>}</div>] }; })} /></>;
+    const postedCount = rows.filter((r) => r.status === 'posted').length;
+    const pendingCount = rows.filter((r) => ['draft', 'pending_approval', 'approved'].includes(r.status)).length;
+    content = (
+      <div className="space-y-6">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+            <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#6d28d9] text-white shadow-sm">
+              <Layers size={22} aria-hidden="true" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Total Journals</span>
+              <p className="mt-1 text-2xl font-bold text-slate-900">{rows.length}</p>
+              <p className="mt-1 text-xs text-slate-500">Matching current filters</p>
+            </div>
+          </div>
+          <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+            <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#00b85c] text-white shadow-sm">
+              <CheckCircle2 size={22} aria-hidden="true" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Posted</span>
+              <p className="mt-1 text-2xl font-bold text-slate-900">{postedCount}</p>
+              <p className="mt-1 text-xs text-slate-500">Committed to general ledger</p>
+            </div>
+          </div>
+          <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+            <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#f97316] text-white shadow-sm">
+              <History size={22} aria-hidden="true" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Draft / In Workflow</span>
+              <p className="mt-1 text-2xl font-bold text-slate-900">{pendingCount}</p>
+              <p className="mt-1 text-xs text-slate-500">Awaiting approval or posting</p>
+            </div>
+          </div>
+        </div>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Link to="/finance/import">
+            <Button
+              variant="secondary"
+              className="rounded-xl border-white/80 bg-white/80 shadow-xs backdrop-blur-md hover:bg-white"
+              leftIcon={<Upload size={15} />}
+            >
+              Import journals
+            </Button>
+          </Link>
+          {can(PERMISSIONS.FINANCE.JOURNALS_CREATE) && (
+            <Button
+              variant="primary"
+              className="rounded-xl bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white shadow-md shadow-purple-500/20 hover:from-[#7c3aed] hover:to-[#5b21b6]"
+              leftIcon={<Plus size={16} />}
+              onClick={() => { setEditingJournal(undefined); setModal('journal'); }}
+            >
+              New journal
+            </Button>
+          )}
+        </div>
+        <Table
+          headers={['Date', 'Reference', 'Notes', 'Debit', 'Credit', 'Status', 'History', 'Actions']}
+          rows={rows.map((row) => {
+            const debit = row.lines.reduce((sum, line) => sum + line.debit, 0);
+            const credit = row.lines.reduce((sum, line) => sum + line.credit, 0);
+            return {
+              key: row.id,
+              cells: [
+                <span className="whitespace-nowrap text-slate-700">{row.date}</span>,
+                <span className="inline-flex whitespace-nowrap rounded-lg bg-purple-50 px-2.5 py-0.5 font-mono text-xs font-semibold text-[#6d28d9]">{row.reference}</span>,
+                <span className="block max-w-[260px] truncate text-slate-700" title={row.notes}>{row.notes}</span>,
+                <span className="whitespace-nowrap font-semibold text-slate-900">{money(debit)}</span>,
+                <span className="whitespace-nowrap font-semibold text-slate-900">{money(credit)}</span>,
+                <Badge>{row.status.replace('_', ' ')}</Badge>,
+                <span className="whitespace-nowrap text-xs text-slate-500">{row.history.length} event(s)</span>,
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Button size="sm" variant="secondary" className="border-slate-200 text-slate-700 hover:bg-slate-50 shadow-2xs" leftIcon={<History size={13} className="text-slate-500" />} onClick={() => { setEditingJournal(row); setModal('history'); }}>History</Button>
+                  {['draft', 'rejected'].includes(row.status) && can(PERMISSIONS.FINANCE.JOURNALS_EDIT) && <Button size="sm" variant="secondary" className="border-purple-200 text-[#6d28d9] hover:bg-purple-50 shadow-2xs font-medium" leftIcon={<Pencil size={13} />} onClick={() => { setEditingJournal(row); setModal('journal'); }}>Edit</Button>}
+                  {row.status === 'draft' && can(PERMISSIONS.FINANCE.JOURNALS_EDIT) && <Button size="sm" variant="secondary" className="border-amber-300 text-amber-800 hover:bg-amber-50 shadow-2xs font-medium" leftIcon={<Send size={13} className="text-amber-700" />} onClick={() => journalAction(row, 'pending_approval')}>Submit</Button>}
+                  {row.status === 'pending_approval' && can(PERMISSIONS.FINANCE.JOURNALS_APPROVE) && <><Button size="sm" variant="secondary" className="border-emerald-300 text-emerald-800 hover:bg-emerald-50 shadow-2xs font-medium" leftIcon={<CheckCircle2 size={13} className="text-emerald-700" />} onClick={() => journalAction(row, 'approved')}>Approve</Button><Button size="sm" variant="secondary" className="border-red-200 text-red-700 hover:bg-red-50 shadow-2xs font-medium" leftIcon={<XCircle size={13} className="text-red-600" />} onClick={() => journalAction(row, 'rejected')}>Reject</Button></>}
+                  {row.status === 'approved' && can(PERMISSIONS.FINANCE.JOURNALS_POST) && <Button size="sm" variant="secondary" className="border-purple-200 text-[#6d28d9] hover:bg-purple-50 shadow-2xs font-medium" leftIcon={<Check size={13} />} onClick={() => journalAction(row, 'posted')}>Post</Button>}
+                  {row.status === 'posted' && can(PERMISSIONS.FINANCE.JOURNALS_POST) && <Button size="sm" variant="secondary" className="border-amber-300 text-amber-800 hover:bg-amber-50 shadow-2xs font-medium" leftIcon={<RotateCcw size={13} className="text-amber-700" />} onClick={() => journalAction(row, 'reversed')}>Reverse</Button>}
+                </div>,
+              ],
+            };
+          })}
+        />
+      </div>
+    );
   } else if (section === 'ledger') {
     const rows = accountingService.ledger(scope, filters);
     content = <><div className="mb-4 flex justify-end">{exportButton('general-ledger', ['Date', 'Reference', 'Account', 'Debit', 'Credit', 'Balance'], rows.map((row) => [row.date, row.reference, accountName(row.accountId), row.debit, row.credit, row.balance]))}</div><Table headers={['Date', 'Reference', 'Account', 'Source', 'Debit', 'Credit', 'Balance']} rows={rows.map((row) => ({ key: row.id, cells: [row.date, row.reference, accountName(row.accountId), row.source, money(row.debit), money(row.credit), money(row.balance)] }))} /></>;
@@ -131,7 +294,21 @@ function AccountingPageWorkspace({ section }: { section: string }) {
     const rows = section === 'payables' ? accountingService.payables(scope, filters) : accountingService.receivables(scope, filters);
     const today = new Date().toISOString().slice(0, 10);
     const showReceiptAction = section === 'receivables' && can(PERMISSIONS.FINANCE.RECEIVABLES_CREATE);
-    content = <><div className="mb-4 flex flex-wrap justify-between gap-2"><p className="text-sm text-slate-600">Outstanding: {money(rows.reduce((sum, row) => sum + row.outstanding, 0))}</p>{exportButton(section, ['Invoice', 'Party', 'Date', 'Due', 'Total', 'Paid', 'Outstanding'], rows.map((row) => [row.reference, row.party, row.date, row.dueDate, row.total, row.paid, row.outstanding]))}</div><Table headers={['Invoice', 'Party', 'Date', 'Due', 'Total', 'Paid', 'Outstanding', 'State', ...(showReceiptAction ? ['Actions'] : [])]} rows={rows.map((row) => ({ key: row.id, cells: [row.reference, row.party, row.date, row.dueDate, money(row.total, row.currency), money(row.paid, row.currency), money(row.outstanding, row.currency), <Badge>{row.outstanding === 0 ? 'Paid' : row.dueDate < today ? 'Overdue' : row.paid > 0 ? 'Partial' : 'Open'}</Badge>, ...(showReceiptAction ? [row.outstanding > 0 ? <Button size="sm" variant="secondary" className="border-blue-200 text-blue-700 hover:bg-blue-50 shadow-sm" onClick={() => { setSettlementDocumentId(row.id); setModal('receipt'); }}>Record Receipt</Button> : '—'] : [])] }))} />{section === 'statements' && <Card className="mt-4"><h2 className="font-semibold">Receipt history</h2><div className="mt-3"><Table headers={['Date', 'Reference', 'Invoice', 'Amount']} rows={accountingService.settlements(scope, filters).filter((row) => row.kind === 'receipt').map((row) => ({ key: row.id, cells: [row.date, row.reference, row.documentId, systemMoney(row.amount)] }))} /></div></Card>}</>;
+    content = <><div className="mb-4 flex flex-wrap justify-between gap-2"><p className="text-sm text-slate-600">Outstanding: {money(rows.reduce((sum, row) => sum + row.outstanding, 0))}</p>{exportButton(section, ['Invoice', 'Party', 'Date', 'Due', 'Total', 'Paid', 'Outstanding'], rows.map((row) => [row.reference, row.party, row.date, row.dueDate, row.total, row.paid, row.outstanding]))}</div><Table headers={['Invoice', 'Party', 'Date', 'Due', 'Total', 'Paid', 'Outstanding', 'State', ...(showReceiptAction ? ['Actions'] : [])]} rows={rows.map((row) => ({ key: row.id, cells: [row.reference, row.party, row.date, row.dueDate, money(row.total, row.currency), money(row.paid, row.currency), money(row.outstanding, row.currency), <Badge>{row.outstanding === 0 ? 'Paid' : row.dueDate < today ? 'Overdue' : row.paid > 0 ? 'Partial' : 'Open'}</Badge>, ...(showReceiptAction ? [row.outstanding > 0 && !accountingService.mispostedReceivableAccount(scope, row.id) ? <Button size="sm" variant="secondary" className="border-blue-200 text-blue-700 hover:bg-blue-50 shadow-sm" onClick={() => { setSettlementDocumentId(row.id); setModal('receipt'); }}>Record Receipt</Button> : '—'] : [])] }))} />{section === 'statements' && <Card className="mt-4"><h2 className="font-semibold">Receipt history</h2><div className="mt-3"><Table headers={['Date', 'Reference', 'Invoice', 'Amount']} rows={accountingService.settlements(scope, filters).filter((row) => row.kind === 'receipt').map((row) => ({ key: row.id, cells: [row.date, row.reference, row.documentId, systemMoney(row.amount)] }))} /></div></Card>}</>;
+    if (section === 'receivables') {
+      const mispostedRows = rows.map((row) => ({ row, account: accountingService.mispostedReceivableAccount(scope, row.id) })).filter((item) => Boolean(item.account));
+      if (mispostedRows.length > 0) content = <>
+        {mispostedRows.map(({ row, account }) => <Card key={row.id} className="mb-4 border-amber-300 bg-amber-50">
+          <p className="font-medium text-amber-900">{row.reference} was posted to {account?.code} · {account?.name}, a cash or bank account.</p>
+          <p className="mt-1 text-sm text-amber-800">Create a receivable asset account in this company’s chart, then post a correction before recording a receipt.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Link to="/finance/chart-of-accounts"><Button size="sm" variant="secondary">Chart of accounts</Button></Link>
+            {can(PERMISSIONS.FINANCE.JOURNALS_APPROVE) && can(PERMISSIONS.FINANCE.JOURNALS_POST) && <Button size="sm" onClick={() => { setCorrectionInvoiceId(row.id); setCorrectionAccountId(''); setModal('receivable-correction'); }}>Correct invoice posting</Button>}
+          </div>
+        </Card>)}
+        {content}
+      </>;
+    }
   } else if (section === 'matching') {
     const rows = accountingService.matching(scope);
     content = <Table headers={['Supplier invoice', 'PO', 'GRN', 'Accepted quantity', 'Invoiced quantity', 'Result']} rows={rows.map((row) => ({ key: row.reference, cells: [row.reference, row.order, row.grn, row.received, row.invoiced, <Badge>{row.status}</Badge>] }))} />;
@@ -193,20 +370,30 @@ function AccountingPageWorkspace({ section }: { section: string }) {
   }
 
   return <PageContainer><PageHeader title={titles[section] ?? 'Accounting'} description={descriptions[section]} />{section === 'accounts' ? (
-    <div className="mb-5 flex flex-wrap gap-3 rounded-xl border border-slate-200 bg-white p-4">
-      <label className="min-w-48 flex-[2] text-xs font-medium text-slate-600">Search accounts<TextInput className="mt-1" placeholder="Search by code or name…" value={accountSearch} onChange={(event) => setAccountSearch(event.target.value)} /></label>
-      <label className="min-w-36 flex-1 text-xs font-medium text-slate-600">Account type<Select className="mt-1" value={accountTypeFilter} onChange={(event) => setAccountTypeFilter(event.target.value)} options={[{ value: '', label: 'All types' }, { value: 'asset', label: 'Asset' }, { value: 'liability', label: 'Liability' }, { value: 'equity', label: 'Equity' }, { value: 'revenue', label: 'Revenue' }, { value: 'expense', label: 'Expense' }]} /></label>
-      <label className="min-w-36 flex-1 text-xs font-medium text-slate-600">Status<Select className="mt-1" value={accountStatusFilter} onChange={(event) => setAccountStatusFilter(event.target.value)} options={[{ value: '', label: 'All statuses' }, { value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }]} /></label>
+    <div className="glass-card mb-6 flex flex-wrap gap-3 rounded-2xl p-4">
+      <label className="min-w-48 flex-[2] text-xs font-semibold uppercase tracking-wider text-slate-500">Search accounts<TextInput className="mt-1.5" placeholder="Search by code or name…" value={accountSearch} onChange={(event) => setAccountSearch(event.target.value)} /></label>
+      <label className="min-w-36 flex-1 text-xs font-semibold uppercase tracking-wider text-slate-500">Account type<Select className="mt-1.5" value={accountTypeFilter} onChange={(event) => setAccountTypeFilter(event.target.value)} options={[{ value: '', label: 'All types' }, { value: 'asset', label: 'Asset' }, { value: 'liability', label: 'Liability' }, { value: 'equity', label: 'Equity' }, { value: 'revenue', label: 'Revenue' }, { value: 'expense', label: 'Expense' }]} /></label>
+      <label className="min-w-36 flex-1 text-xs font-semibold uppercase tracking-wider text-slate-500">Status<Select className="mt-1.5" value={accountStatusFilter} onChange={(event) => setAccountStatusFilter(event.target.value)} options={[{ value: '', label: 'All statuses' }, { value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }]} /></label>
     </div>
   ) : (
-    <div className="mb-5 flex flex-wrap gap-3 rounded-xl border border-slate-200 bg-white p-4">
-      <label className="min-w-40 flex-1 text-xs font-medium text-slate-600">Branch<Select className="mt-1" value={branchFilter} onChange={(event) => setBranchFilter(event.target.value)} options={[{ value: '', label: 'All permitted branches' }, ...branches.map((branch) => ({ value: branch.id, label: branch.name }))]} /></label>
-      <label className="min-w-36 flex-1 text-xs font-medium text-slate-600">From<DatePicker className="mt-1" value={from} onChange={(event) => setFrom(event.target.value)} /></label>
-      <label className="min-w-36 flex-1 text-xs font-medium text-slate-600">To<DatePicker className="mt-1" value={to} onChange={(event) => setTo(event.target.value)} /></label>
+    <div className="glass-card mb-6 flex flex-wrap gap-3 rounded-2xl p-4">
+      <label className="min-w-40 flex-1 text-xs font-semibold uppercase tracking-wider text-slate-500">Branch<Select className="mt-1.5" value={branchFilter} onChange={(event) => setBranchFilter(event.target.value)} options={[{ value: '', label: 'All permitted branches' }, ...branches.map((branch) => ({ value: branch.id, label: branch.name }))]} /></label>
+      <label className="min-w-36 flex-1 text-xs font-semibold uppercase tracking-wider text-slate-500">From<DatePicker className="mt-1.5" value={from} onChange={(event) => setFrom(event.target.value)} /></label>
+      <label className="min-w-36 flex-1 text-xs font-semibold uppercase tracking-wider text-slate-500">To<DatePicker className="mt-1.5" value={to} onChange={(event) => setTo(event.target.value)} /></label>
     </div>
   )}{query.isLoading ? <Card role="status">Loading accounting data…</Card> : query.isError ? <ErrorState title="Unable to load accounting data" message="Try again." onRetry={() => void query.refetch()} /> : content}
-    <Modal isOpen={Boolean(modal)} onClose={() => { setModal(null); setEditingAccount(undefined); setEditingJournal(undefined); setEditingOpening(undefined); }} title={modal === 'account' ? (editingAccount ? 'Edit account' : 'Account') : modal === 'opening' ? (editingOpening ? 'Edit opening balance' : 'Add opening balance') : modal === 'journal' ? 'Journal entry' : modal === 'handoff-journal' ? 'Prepare source journal' : modal === 'history' ? (editingOpening ? 'Opening balance history' : 'Journal history') : modal === 'expense' ? 'Expense' : modal === 'reference' ? 'Accounting record' : 'Settlement'} maxWidth="760px">
+    <Modal isOpen={Boolean(modal)} onClose={() => { setModal(null); setEditingAccount(undefined); setEditingJournal(undefined); setEditingOpening(undefined); }} title={modal === 'receivable-correction' ? 'Correct invoice receivable' : modal === 'account' ? (editingAccount ? 'Edit account' : 'Account') : modal === 'opening' ? (editingOpening ? 'Edit opening balance' : 'Add opening balance') : modal === 'journal' ? 'Journal entry' : modal === 'handoff-journal' ? 'Prepare source journal' : modal === 'history' ? (editingOpening ? 'Opening balance history' : 'Journal history') : modal === 'expense' ? 'Expense' : modal === 'reference' ? 'Accounting record' : 'Settlement'} maxWidth="760px">
       {modal === 'account' && <AccountForm accounts={accounts} initial={editingAccount} onCancel={() => setModal(null)} onSave={(value) => run(() => accountingService.saveAccount(scope, actor, { ...value, parentId: value.parentId || undefined, cashKind: value.cashKind || undefined, cashFlowCategory: value.cashFlowCategory || undefined, id: editingAccount?.id }), 'Account saved.')} />}
+      {modal === 'receivable-correction' && <div className="space-y-4">
+        <h2 className="text-lg font-semibold">Correct invoice receivable</h2>
+        <p className="text-sm text-slate-700">This posts a separate journal that moves the invoice amount from the bank account used during invoice posting to the selected receivable account. The original journal remains in the audit trail.</p>
+        <label className="block text-sm font-medium">Receivable account
+          <Select className="mt-1" value={correctionAccountId} onChange={(event) => setCorrectionAccountId(event.target.value)} options={[{ value: '', label: 'Choose account' }, ...accounts.filter((row) => row.active && row.type === 'asset' && !row.cashKind).map((row) => ({ value: row.id, label: `${row.code} · ${row.name}` }))]} />
+        </label>
+        {accounts.every((row) => !row.active || row.type !== 'asset' || Boolean(row.cashKind)) && <p className="text-sm text-amber-800">This company has no active noncash asset account. <Link className="underline" to="/finance/chart-of-accounts">Add one in Chart of Accounts</Link> first.</p>}
+        <p className="text-sm text-slate-600">Update <Link className="underline" to="/finance/posting-defaults">Posting Defaults</Link> too, so future invoices use the correct account.</p>
+        <div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setModal(null)}>Cancel</Button><Button disabled={!correctionAccountId || !correctionInvoiceId} onClick={() => void run(() => accountingService.correctInvoiceReceivable(scope, actor, correctionInvoiceId, correctionAccountId, permissions), 'Invoice receivable corrected.')}>Post correction</Button></div>
+      </div>}
       {modal === 'opening' && <OpeningForm accounts={accounts} initial={editingOpening} onCancel={() => { setModal(null); setEditingOpening(undefined); }} onSave={(value) => run(() => accountingService.saveOpeningBalance(scope, actor, { ...value, id: editingOpening?.id, branchId: editingOpening?.branchId ?? scope.branchId, partyId: value.partyId || undefined }), editingOpening ? 'Opening balance updated.' : 'Opening balance saved.')} />}
       {modal === 'history' && (editingJournal || editingOpening) && <Table headers={['Time', 'Actor', 'Action', 'Remarks']} rows={((editingOpening ? editingOpening.history : editingJournal?.history) ?? []).map((event: AuditEvent) => ({ key: event.id, cells: [formatDateTime(event.at), event.actorName, event.action, event.remarks || '—'] }))} />}
       {modal === 'journal' && <JournalForm accounts={accounts} accountBalances={accountBalances} initial={editingJournal} onCancel={() => setModal(null)} onSave={(value) => run(() => accountingService.saveJournal(scope, actor, { ...value, branchId: scope.branchId, id: editingJournal?.id }), 'Journal draft saved.')} />}

@@ -20,7 +20,23 @@ export function ProductCategoryPage() {
   const canDelete = usePermission(PERMISSIONS.PRODUCTS.CATEGORIES_DELETE);
   const parentName = (id?: string) => options.data?.find((item) => item.id === id)?.name ?? 'Top level';
   const columns: Column<Category>[] = [
-    { key: 'name', header: 'Category', render: (row) => <div><p className="font-semibold text-slate-900">{row.name}</p><p className="font-mono text-xs text-slate-500">{row.code}</p></div> },
+    {
+      key: 'name',
+      header: 'Category',
+      render: (row) => (
+        <div className="flex items-center gap-3">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#7c3aed] text-xs font-bold text-white shadow-2xs">
+            {row.name.charAt(0).toUpperCase()}
+          </span>
+          <div>
+            <p className="font-semibold text-slate-900">{row.name}</p>
+            <span className="mt-0.5 inline-flex rounded-md bg-purple-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#6d28d9]">
+              {row.code}
+            </span>
+          </div>
+        </div>
+      ),
+    },
     { key: 'parentId', header: 'Parent', render: (row) => parentName(row.parentId) },
     { key: 'sortOrder', header: 'Display Order', align: 'right' },
     { key: 'isActive', header: 'Status', render: (row) => <StatusBadge status={row.isActive ? 'active' : 'inactive'} /> },
@@ -34,8 +50,24 @@ export function ProductBrandPage() {
   const canEdit = usePermission(PERMISSIONS.PRODUCTS.BRANDS_EDIT);
   const canDelete = usePermission(PERMISSIONS.PRODUCTS.BRANDS_DELETE);
   const columns: Column<Brand>[] = [
-    { key: 'name', header: 'Brand', render: (row) => <div><p className="font-semibold text-slate-900">{row.name}</p><p className="font-mono text-xs text-slate-500">{row.code}</p></div> },
-    { key: 'websiteUrl', header: 'Website', render: (row) => row.websiteUrl ? <a className="text-blue-600 hover:underline" href={row.websiteUrl} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()}>Visit website</a> : '—' },
+    {
+      key: 'name',
+      header: 'Brand',
+      render: (row) => (
+        <div className="flex items-center gap-3">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#7c3aed] text-xs font-bold text-white shadow-2xs">
+            {row.name.charAt(0).toUpperCase()}
+          </span>
+          <div>
+            <p className="font-semibold text-slate-900">{row.name}</p>
+            <span className="mt-0.5 inline-flex rounded-md bg-purple-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#6d28d9]">
+              {row.code}
+            </span>
+          </div>
+        </div>
+      ),
+    },
+    { key: 'websiteUrl', header: 'Website', render: (row) => row.websiteUrl ? <a className="font-medium text-[#6d28d9] hover:underline" href={row.websiteUrl} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()}>Visit website</a> : '—' },
     { key: 'isActive', header: 'Status', render: (row) => <StatusBadge status={row.isActive ? 'active' : 'inactive'} /> },
   ];
   return <MasterDataPage title="Product Brands" description="Manage optional tenant brands used to classify products." singular="Brand" columns={columns} data={{ ...data, records: data.brands }} canCreate={canCreate} canEdit={canEdit} canDelete={canDelete} renderForm={(item, close) => <BrandFormModal item={item} onClose={close} isSaving={data.isSaving} onSave={(values) => item ? data.update(item.id, values) : data.create(values)} />} renderDetails={(item) => <DetailGrid items={[{ label: 'Description', value: item.description || 'No description' }, { label: 'Website', value: item.websiteUrl ? <a className="text-blue-600 hover:underline" href={item.websiteUrl} target="_blank" rel="noreferrer">{item.websiteUrl}</a> : 'Not provided' }, { label: 'Created', value: formatDate(item.createdAt) }]} />} />;
@@ -47,7 +79,30 @@ export function ProductUomPage() {
   const canEdit = usePermission(PERMISSIONS.PRODUCTS.UOMS_EDIT);
   const canDelete = usePermission(PERMISSIONS.PRODUCTS.UOMS_DELETE);
   const columns: Column<UOM>[] = [
-    { key: 'name', header: 'Unit', render: (row) => <div><p className="font-semibold text-slate-900">{row.name}{row.isDefault && <span className="ml-2 text-xs text-blue-600">Default</span>}</p><p className="font-mono text-xs text-slate-500">{row.code} · {row.symbol}</p></div> },
+    {
+      key: 'name',
+      header: 'Unit',
+      render: (row) => (
+        <div className="flex items-center gap-3">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#7c3aed] text-xs font-bold text-white shadow-2xs">
+            {row.symbol || row.name.charAt(0).toUpperCase()}
+          </span>
+          <div>
+            <p className="font-semibold text-slate-900">
+              {row.name}
+              {row.isDefault && (
+                <span className="ml-2 rounded-md bg-purple-50 px-2 py-0.5 text-[11px] font-semibold text-[#6d28d9]">
+                  Default
+                </span>
+              )}
+            </p>
+            <span className="mt-0.5 inline-flex rounded-md bg-purple-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#6d28d9]">
+              {row.code} · {row.symbol}
+            </span>
+          </div>
+        </div>
+      ),
+    },
     { key: 'type', header: 'Type', render: (row) => <span className="capitalize">{row.type}</span> },
     { key: 'decimalPlaces', header: 'Precision', align: 'right', render: (row) => `${row.decimalPlaces} decimals` },
     { key: 'isActive', header: 'Status', render: (row) => <StatusBadge status={row.isActive ? 'active' : 'inactive'} /> },

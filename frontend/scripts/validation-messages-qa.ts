@@ -158,6 +158,17 @@ const deliveryDateIssue = salesIssues.find(i => i.path.includes('expectedDeliver
 assert(deliveryDateIssue?.message.includes('Delivery date cannot be before order date'), `Delivery date issue: ${deliveryDateIssue?.message}`);
 
 // 4.4 Warehouse schema
+const generatedWarehouseCode = warehouseSchema.safeParse({
+  name: 'Main warehouse',
+  code: '',
+  branchId: 'branch-001',
+  address: '123 Main Street',
+  type: 'warehouse',
+  isDefault: true,
+  isActive: true,
+});
+assert.equal(generatedWarehouseCode.success, true, 'An empty warehouse code must be accepted for automatic generation.');
+assert.equal(warehouseSchema.safeParse({ ...generatedWarehouseCode.data, code: 'A' }).success, false);
 const invalidWarehouse = warehouseSchema.safeParse({
   name: '',
   branchId: '',

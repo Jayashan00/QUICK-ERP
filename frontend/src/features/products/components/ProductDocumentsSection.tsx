@@ -134,7 +134,7 @@ export function ProductDocumentsSection({ productId, canManage, canDownload }: P
   };
 
   return (
-    <Card>
+    <Card className="glass-card rounded-2xl p-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div>
           <h2 className="text-base font-semibold text-slate-900">Product Documents</h2>

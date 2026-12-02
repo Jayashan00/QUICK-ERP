@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { TENANT_PERMISSIONS as PERMISSIONS } from '@/core/permissions';
 import { usePermission } from '@/core/permissions/permission-context';
 import { useSalesInvoicePdf, useSalesInvoices, useSalesMutations } from '@/features/sales/hooks/useSales';
@@ -30,6 +31,7 @@ export function InvoiceApprovalPanel({
   const canPost = usePermission(PERMISSIONS.SALES_WORKFLOW.INVOICE_POST);
   const canReturn = usePermission(PERMISSIONS.SALES_WORKFLOW.INVOICE_RETURN);
   const canVoid = usePermission(PERMISSIONS.SALES_WORKFLOW.INVOICE_VOID);
+  const canViewPostingDefaults = usePermission(PERMISSIONS.FINANCE.REPORTS_VIEW);
   const [selectedInvoice, setSelectedInvoice] = useState<SalesInvoice | null>(null);
   const invoicePdf = useSalesInvoicePdf(selectedInvoice?.id);
   const [pdfUrl, setPdfUrl] = useState<string>();
@@ -86,6 +88,7 @@ export function InvoiceApprovalPanel({
     <>
       <div className="mb-4 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
         Finance reviews submitted invoices before they become receivables. Approval confirms the document; posting releases it to Accounts Receivable and customer collection.
+        {canViewPostingDefaults && <Link className="ml-2 font-medium underline" to="/finance/posting-defaults">Configure invoice posting accounts</Link>}
       </div>
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
         <table className="min-w-full divide-y divide-slate-200 text-left text-sm">

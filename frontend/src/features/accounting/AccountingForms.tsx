@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Controller, useFieldArray, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { AlertCircle, Check, Paperclip, Plus, Trash2, X } from 'lucide-react';
+import { AlertCircle, Check, FileText, Paperclip, Plus, Scale, Trash2, X } from 'lucide-react';
 import { Button } from '@/shared/components/common/Button';
 import { FormField } from '@/shared/components/forms/FormField';
 import { TextInput } from '@/shared/components/forms/TextInput';
@@ -224,7 +224,7 @@ export function JournalForm({ accounts, onSave, onCancel, initial, accountBalanc
 
   return (
     <form
-      className="space-y-4"
+      className="space-y-5"
       onSubmit={handleSubmit((value) =>
         onSave({
           ...value,
@@ -234,86 +234,114 @@ export function JournalForm({ accounts, onSave, onCancel, initial, accountBalanc
         })
       )}
     >
-      <div className="grid gap-4 sm:grid-cols-2">
-        <FormField label="Date" required error={errors.date?.message}>
-          <DatePicker {...register('date')} error={Boolean(errors.date)} />
-        </FormField>
-        <FormField label="Reference" required error={errors.reference?.message}>
-          <TextInput {...register('reference')} error={Boolean(errors.reference)} />
-        </FormField>
-      </div>
+      {/* Section 1: Journal Details */}
+      <section className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 sm:p-5">
+        <div className="mb-4 flex items-center gap-2.5">
+          <span className="flex size-8 items-center justify-center rounded-xl bg-purple-100 text-[#6d28d9]">
+            <FileText size={16} aria-hidden="true" />
+          </span>
+          <h3 className="text-sm font-semibold text-slate-900">Journal Details</h3>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormField label="Date" required error={errors.date?.message}>
+            <DatePicker {...register('date')} error={Boolean(errors.date)} />
+          </FormField>
+          <FormField label="Reference" required error={errors.reference?.message}>
+            <TextInput placeholder="e.g. JV-2026-001" {...register('reference')} error={Boolean(errors.reference)} />
+          </FormField>
+          <FormField className="sm:col-span-2" label="Notes">
+            <TextInput placeholder="Optional narration or memo..." {...register('notes')} />
+          </FormField>
+        </div>
+      </section>
 
-      <FormField label="Notes">
-        <TextInput {...register('notes')} />
-      </FormField>
-
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="font-medium text-slate-900">Debit and credit lines</h3>
-          <span className="text-xs text-slate-500">Minimum 2 lines required</span>
+      {/* Section 2: Debit and credit lines */}
+      <section className="space-y-4 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <span className="flex size-8 items-center justify-center rounded-xl bg-purple-100 text-[#6d28d9]">
+              <Scale size={16} aria-hidden="true" />
+            </span>
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">Debit and credit lines</h3>
+              <p className="text-xs text-slate-500">Minimum 2 lines required</p>
+            </div>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            className="rounded-xl border-slate-200 bg-white shadow-2xs hover:bg-purple-50 hover:text-[#6d28d9]"
+            leftIcon={<Plus size={14} />}
+            onClick={() => append({ accountId: '', debit: 0, credit: 0 })}
+          >
+            Add line
+          </Button>
         </div>
 
-        {fields.map((field, index) => (
-          <div
-            key={field.id}
-            className="grid items-end gap-2 rounded-lg border border-slate-200 bg-white p-3 sm:grid-cols-[minmax(0,2fr)_1fr_1fr_auto]"
-          >
-            <FormField
-              label="Account"
-              required
-              error={errors.lines?.[index]?.accountId?.message}
+        <div className="space-y-3">
+          {fields.map((field, index) => (
+            <div
+              key={field.id}
+              className="grid items-end gap-3 rounded-xl border border-slate-200/80 bg-white p-3.5 shadow-2xs sm:grid-cols-[minmax(0,2fr)_1fr_1fr_auto]"
             >
-              <Select
-                {...register(`lines.${index}.accountId`)}
-                options={[{ value: '', label: 'Select account' }, ...options(accounts, undefined, accountBalances)]}
-                error={Boolean(errors.lines?.[index]?.accountId)}
-              />
-              {watchedLines?.[index]?.accountId && accountBalances?.[watchedLines[index].accountId] !== undefined && (
-                <p className="mt-1 text-xs text-slate-500">
-                  Available balance: <span className="font-medium text-slate-700">{accountBalances[watchedLines[index].accountId].toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                </p>
-              )}
-            </FormField>
-            <FormField
-              label="Debit"
-              error={errors.lines?.[index]?.debit?.message}
-            >
-              <TextInput
-                type="number"
-                min="0"
-                step="0.01"
-                {...register(`lines.${index}.debit`)}
-                error={Boolean(errors.lines?.[index]?.debit)}
-              />
-            </FormField>
-            <FormField
-              label="Credit"
-              error={errors.lines?.[index]?.credit?.message}
-            >
-              <TextInput
-                type="number"
-                min="0"
-                step="0.01"
-                {...register(`lines.${index}.credit`)}
-                error={Boolean(errors.lines?.[index]?.credit)}
-              />
-            </FormField>
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              className="border-red-200 text-red-600 hover:bg-red-50 hover:border-red-300 hover:text-red-700 shadow-sm"
-              leftIcon={<Trash2 size={13} />}
-              disabled={fields.length <= 2}
-              onClick={() => remove(index)}
-            >
-              Remove
-            </Button>
-          </div>
-        ))}
+              <FormField
+                label="Account"
+                required
+                error={errors.lines?.[index]?.accountId?.message}
+              >
+                <Select
+                  {...register(`lines.${index}.accountId`)}
+                  options={[{ value: '', label: 'Select account' }, ...options(accounts, undefined, accountBalances)]}
+                  error={Boolean(errors.lines?.[index]?.accountId)}
+                />
+                {watchedLines?.[index]?.accountId && accountBalances?.[watchedLines[index].accountId] !== undefined && (
+                  <p className="mt-1 text-xs text-slate-500">
+                    Available balance: <span className="font-medium text-slate-700">{accountBalances[watchedLines[index].accountId].toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                  </p>
+                )}
+              </FormField>
+              <FormField
+                label="Debit"
+                error={errors.lines?.[index]?.debit?.message}
+              >
+                <TextInput
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  {...register(`lines.${index}.debit`)}
+                  error={Boolean(errors.lines?.[index]?.debit)}
+                />
+              </FormField>
+              <FormField
+                label="Credit"
+                error={errors.lines?.[index]?.credit?.message}
+              >
+                <TextInput
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  {...register(`lines.${index}.credit`)}
+                  error={Boolean(errors.lines?.[index]?.credit)}
+                />
+              </FormField>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                className="border-red-200 text-red-600 shadow-2xs hover:border-red-300 hover:bg-red-50 hover:text-red-700"
+                leftIcon={<Trash2 size={13} />}
+                disabled={fields.length <= 2}
+                onClick={() => remove(index)}
+              >
+                Remove
+              </Button>
+            </div>
+          ))}
+        </div>
 
         {/* Live debit/credit summary and balance indicator */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-white px-4 py-3">
           <div className="flex flex-wrap items-center gap-4 text-sm">
             <div>
               <span className="text-slate-500">Total Debit: </span>
@@ -332,7 +360,7 @@ export function JournalForm({ accounts, onSave, onCancel, initial, accountBalanc
           </div>
           <div>
             {totalDebit === 0 && totalCredit === 0 ? (
-              <span className="inline-flex rounded-full bg-slate-200 px-2.5 py-0.5 text-xs font-medium text-slate-700">
+              <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
                 Empty
               </span>
             ) : isBalanced ? (
@@ -348,25 +376,21 @@ export function JournalForm({ accounts, onSave, onCancel, initial, accountBalanc
         </div>
 
         {linesError && (
-          <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">
+          <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">
             <AlertCircle className="size-4 shrink-0 text-red-600" />
             <span>{linesError}</span>
           </div>
         )}
+      </section>
 
-        <Button
-          type="button"
-          variant="secondary"
-          className="shadow-sm"
-          leftIcon={<Plus size={15} />}
-          onClick={() => append({ accountId: '', debit: 0, credit: 0 })}
-        >
-          Add line
-        </Button>
-      </div>
-
-      <div className="space-y-1.5">
-        <label className="block text-sm font-medium text-slate-700">Attachment</label>
+      {/* Section 3: Attachment */}
+      <section className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 sm:p-5">
+        <div className="mb-3 flex items-center gap-2.5">
+          <span className="flex size-8 items-center justify-center rounded-xl bg-purple-100 text-[#6d28d9]">
+            <Paperclip size={16} aria-hidden="true" />
+          </span>
+          <h3 className="text-sm font-semibold text-slate-900">Attachment</h3>
+        </div>
         <div className="flex flex-wrap items-center gap-3">
           <input
             ref={fileInputRef}
@@ -377,15 +401,15 @@ export function JournalForm({ accounts, onSave, onCancel, initial, accountBalanc
           <Button
             type="button"
             variant="secondary"
-            className="border-slate-300 text-slate-700 hover:bg-slate-50 shadow-sm"
+            className="rounded-xl border-slate-200 bg-white text-slate-700 shadow-2xs hover:bg-purple-50 hover:text-[#6d28d9]"
             leftIcon={<Paperclip size={15} />}
             onClick={() => fileInputRef.current?.click()}
           >
             {file || initial?.attachments?.[0] ? 'Change attachment' : 'Attach file'}
           </Button>
           {(file || initial?.attachments?.[0]) && (
-            <div className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-700 shadow-sm">
-              <Paperclip size={13} className="text-slate-500" />
+            <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 shadow-2xs">
+              <Paperclip size={13} className="text-[#6d28d9]" />
               <span className="max-w-xs truncate font-medium">
                 {file ? file.name : initial?.attachments?.[0]?.name}
               </span>
@@ -407,13 +431,18 @@ export function JournalForm({ accounts, onSave, onCancel, initial, accountBalanc
             </div>
           )}
         </div>
-      </div>
+      </section>
 
-      <div className="flex justify-end gap-2 pt-2">
+      <div className="flex justify-end gap-2 border-t border-slate-200/80 pt-4">
         <Button type="button" variant="secondary" onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" variant="primary" isLoading={isSubmitting}>
+        <Button
+          type="submit"
+          variant="primary"
+          className="bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white shadow-sm hover:from-[#7c3aed] hover:to-[#5b21b6]"
+          isLoading={isSubmitting}
+        >
           Save draft
         </Button>
       </div>

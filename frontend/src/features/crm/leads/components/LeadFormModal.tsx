@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Controller } from 'react-hook-form';
+import { FileText, Target, User } from 'lucide-react';
 import { useAppForm } from '@/shared/hooks';
 import { zodResolver } from '@hookform/resolvers/zod';
 
@@ -8,7 +9,6 @@ import { Modal } from '@/shared/components/common/Modal';
 import { CurrencyInput } from '@/shared/components/forms/CurrencyInput';
 import { DatePicker } from '@/shared/components/forms/DatePicker';
 import { FormField } from '@/shared/components/forms/FormField';
-import { FormSection } from '@/shared/components/forms/FormSection';
 import { Select } from '@/shared/components/forms/Select';
 import { Textarea } from '@/shared/components/forms/Textarea';
 import { TextInput } from '@/shared/components/forms/TextInput';
@@ -146,22 +146,34 @@ export function LeadFormModal({ isOpen, onClose, onSubmit, lead }: LeadFormModal
       isOpen={isOpen}
       onClose={isSubmitting ? () => undefined : onClose}
       title={isEditing ? 'Edit Lead' : 'Create New Lead'}
-      maxWidth="720px"
+      maxWidth="820px"
       footer={
         <div className="flex w-full flex-wrap justify-end gap-2">
-          <Button type="button" variant="secondary" onClick={onClose} disabled={isSubmitting}>Cancel</Button>
-          <Button type="submit" form={FORM_ID} variant="primary" isLoading={isSubmitting}>
+          <Button type="button" variant="secondary" onClick={onClose} disabled={isSubmitting}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            form={FORM_ID}
+            variant="primary"
+            className="bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white shadow-sm hover:from-[#7c3aed] hover:to-[#5b21b6]"
+            isLoading={isSubmitting}
+          >
             {isEditing ? 'Save Changes' : 'Create Lead'}
           </Button>
         </div>
       }
     >
-      <form id={FORM_ID} className="space-y-6" noValidate onSubmit={handleSubmit(submitForm)}>
-        <FormSection title="Lead Details">
+      <form id={FORM_ID} className="space-y-5" noValidate onSubmit={handleSubmit(submitForm)}>
+        {/* Lead Details */}
+        <section className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 sm:p-5">
+          <div className="mb-4 flex items-center gap-2.5">
+            <span className="flex size-8 items-center justify-center rounded-xl bg-purple-100 text-[#6d28d9]">
+              <User size={16} aria-hidden="true" />
+            </span>
+            <h3 className="text-sm font-semibold text-slate-900">Lead Details</h3>
+          </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <FormField label="Company" htmlFor="lead-company" error={errors.company?.message}>
-              <TextInput id="lead-company" error={Boolean(errors.company)} aria-describedby={errors.company ? 'lead-company-error' : undefined} placeholder="Company name" {...register('company')} />
-            </FormField>
             <FormField label="First Name" htmlFor="lead-first-name" required error={errors.firstName?.message}>
               <TextInput id="lead-first-name" required error={Boolean(errors.firstName)} aria-describedby={errors.firstName ? 'lead-first-name-error' : undefined} placeholder="First name" {...register('firstName')} />
             </FormField>
@@ -174,10 +186,20 @@ export function LeadFormModal({ isOpen, onClose, onSubmit, lead }: LeadFormModal
             <FormField label="Phone Number" htmlFor="lead-phone" required error={errors.phone?.message}>
               <TextInput id="lead-phone" type="tel" required error={Boolean(errors.phone)} aria-describedby={errors.phone ? 'lead-phone-error' : undefined} placeholder="+94 77 123 4567" {...register('phone')} />
             </FormField>
+            <FormField className="sm:col-span-2" label="Company" htmlFor="lead-company" error={errors.company?.message}>
+              <TextInput id="lead-company" error={Boolean(errors.company)} aria-describedby={errors.company ? 'lead-company-error' : undefined} placeholder="Company name (optional)" {...register('company')} />
+            </FormField>
           </div>
-        </FormSection>
+        </section>
 
-        <FormSection title="Qualification">
+        {/* Qualification */}
+        <section className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 sm:p-5">
+          <div className="mb-4 flex items-center gap-2.5">
+            <span className="flex size-8 items-center justify-center rounded-xl bg-purple-100 text-[#6d28d9]">
+              <Target size={16} aria-hidden="true" />
+            </span>
+            <h3 className="text-sm font-semibold text-slate-900">Qualification &amp; Value</h3>
+          </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <FormField label="Lead Source" htmlFor="lead-source" required error={errors.source?.message}>
               <Select id="lead-source" required error={Boolean(errors.source)} aria-describedby={errors.source ? 'lead-source-error' : undefined} options={sourceOptions} {...register('source')} />
@@ -225,13 +247,20 @@ export function LeadFormModal({ isOpen, onClose, onSubmit, lead }: LeadFormModal
               </>
             )}
           </div>
-        </FormSection>
+        </section>
 
-        <FormSection title="Notes">
+        {/* Notes */}
+        <section className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 sm:p-5">
+          <div className="mb-3 flex items-center gap-2.5">
+            <span className="flex size-8 items-center justify-center rounded-xl bg-purple-100 text-[#6d28d9]">
+              <FileText size={16} aria-hidden="true" />
+            </span>
+            <h3 className="text-sm font-semibold text-slate-900">Notes</h3>
+          </div>
           <FormField label="Lead Notes" htmlFor="lead-notes" error={errors.notes?.message}>
-            <Textarea id="lead-notes" rows={4} error={Boolean(errors.notes)} aria-describedby={errors.notes ? 'lead-notes-error' : undefined} placeholder="Add notes about this lead..." {...register('notes')} />
+            <Textarea id="lead-notes" rows={3} error={Boolean(errors.notes)} aria-describedby={errors.notes ? 'lead-notes-error' : undefined} placeholder="Add notes about this lead..." {...register('notes')} />
           </FormField>
-        </FormSection>
+        </section>
       </form>
     </Modal>
   );

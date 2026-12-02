@@ -76,7 +76,7 @@ export function UserFormPage() {
       </Button>
       <PageHeader
         title={editing ? `Edit Team Member: ${detail.user?.name}` : 'Add Team Member'}
-        description="Assign a tenant role and one or more allowed branches."
+        description="Assign a tenant role and branch access. Administrators receive access to every branch automatically."
       />
       {limitReached && (
         <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-800">

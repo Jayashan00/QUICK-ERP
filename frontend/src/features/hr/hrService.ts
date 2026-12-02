@@ -89,7 +89,8 @@ function assertBranch(scope: HrScope, branchId: string) { if (!scope.tenantId ||
 function teamMemberEmployees(): Employee[] {
   const accessor = getStateAccessor('core.users');
   const users = accessor?.kind === 'list' ? accessor.get() as User[] : [];
-  const employeeEmails = new Set(employees.map((row) => `${row.tenantId}:${row.email.trim().toLowerCase()}`));
+  const employeeEmails = new Set(employees.filter((row) => !row.userId).map((row) => `${row.tenantId}:${row.email.trim().toLowerCase()}`));
+  const linkedUserIds = new Set(employees.map((row) => row.userId).filter(Boolean));
   const isAdminRole = (roleName: string) => /\badmin(?:istrator)?\b/i.test(roleName);
   const usedCodes = new Map<string, Set<number>>();
   for (const row of employees) {
@@ -108,7 +109,7 @@ function teamMemberEmployees(): Employee[] {
     return `EMP-${String(number).padStart(4, '0')}`;
   };
   return users
-    .filter((user) => !user.isSuperAdmin && !isAdminRole(user.roleName) && !employeeEmails.has(`${user.tenantId}:${user.email.trim().toLowerCase()}`))
+    .filter((user) => !user.isSuperAdmin && !isAdminRole(user.roleName) && !linkedUserIds.has(user.id) && !employeeEmails.has(`${user.tenantId}:${user.email.trim().toLowerCase()}`))
     .sort((left, right) => left.tenantId.localeCompare(right.tenantId) || left.createdAt.localeCompare(right.createdAt) || left.slug.localeCompare(right.slug))
     .flatMap((user) => {
     const branchId = user.defaultBranchId || user.allowedBranchIds[0] || user.branchIds[0];
@@ -138,7 +139,26 @@ function teamMemberEmployees(): Employee[] {
     }];
   });
 }
-function allEmployees() { return [...employees, ...teamMemberEmployees()]; }
+function allEmployees() {
+  const accessor = getStateAccessor('core.users');
+  const users = accessor?.kind === 'list' ? accessor.get() as User[] : [];
+  const linkedUsers = new Map(users.map((user) => [`${user.tenantId}:${user.id}`, user]));
+  return [
+    ...employees.map((row) => {
+      const user = row.userId ? linkedUsers.get(`${row.tenantId}:${row.userId}`) : undefined;
+      if (!user) return row;
+      return {
+        ...row,
+        firstName: user.firstName, lastName: user.lastName, email: user.email, phone: user.phone ?? row.phone,
+        branchId: user.defaultBranchId || user.allowedBranchIds[0] || row.branchId,
+        departmentId: user.departmentId ?? '', departmentName: user.department ?? 'Not assigned',
+        designationId: user.designationId ?? '', designationName: user.designation ?? user.jobTitle ?? 'Not assigned',
+        roleName: user.roleName, status: user.status,
+      } as Employee;
+    }),
+    ...teamMemberEmployees(),
+  ];
+}
 function nextEmployeeCode(tenantId: string) {
   const highest = allEmployees().filter((row) => row.tenantId === tenantId).reduce((maximum, row) => {
     const match = /^EMP-(\d+)$/.exec(row.employeeCode);
@@ -181,9 +201,6 @@ export const hrService = {
   employee: (scope: HrScope, id: string) => employee(scope, id),
   async saveEmployee(scope: HrScope, actor: HrActor, input: Omit<Employee, 'id' | 'tenantId' | 'employeeCode' | 'departmentName' | 'designationName' | 'createdAt' | 'updatedAt'> & { id?: string; employeeCode?: string }) {
     assertBranch(scope, input.branchId);
-    if (/[a-zA-Z]/.test(input.phone)) throw new Error('Phone number cannot contain letters or alphanumeric characters.');
-    if (!input.firstName.trim() || !input.lastName.trim() || !/^\S+@\S+\.\S+$/.test(input.email) || input.phone.replace(/\D/g, '').length < 7 || !input.dateOfJoining || input.salary < 0) throw new Error('Complete the required employee fields with valid contact and salary details.');
-    if (input.exitDate && input.exitDate < input.dateOfJoining) throw new Error('Exit date cannot precede joining date.');
     const previous = input.id ? allEmployees().find((row) => row.id === input.id && row.tenantId === scope.tenantId && permitted(scope, row.branchId)) : undefined;
     if (input.id && !previous) throw new Error('Employee not found in permitted branches.');
     const employeeInput = previous?.userId ? {
@@ -193,18 +210,24 @@ export const hrService = {
       email: previous.email,
       phone: previous.phone,
       branchId: previous.branchId,
-      departmentId: previous.departmentId || input.departmentId,
-      designationId: previous.designationId || input.designationId,
+      departmentId: previous.departmentId,
+      designationId: previous.designationId,
     } : input;
+    if (!previous?.userId && /[a-zA-Z]/.test(employeeInput.phone)) throw new Error('Phone number cannot contain letters or alphanumeric characters.');
+    if (!employeeInput.firstName.trim() || !employeeInput.lastName.trim() || !/^\S+@\S+\.\S+$/.test(employeeInput.email) || (!previous?.userId && employeeInput.phone.replace(/\D/g, '').length < 7) || !employeeInput.dateOfJoining || employeeInput.salary < 0) throw new Error('Complete the required employee fields with valid contact and salary details.');
+    if (employeeInput.exitDate && employeeInput.exitDate < employeeInput.dateOfJoining) throw new Error('Exit date cannot precede joining date.');
     const employeeCode = previous?.employeeCode ?? (employeeInput.employeeCode?.trim() || nextEmployeeCode(scope.tenantId));
     if (employees.some((row) => row.tenantId === scope.tenantId && row.employeeCode === employeeCode && row.id !== input.id)) throw new Error('Employee code already exists.');
-    const department = await departmentService.getDepartmentById(scope.tenantId, employeeInput.departmentId);
-    const designation = await designationService.getDesignationById(scope.tenantId, employeeInput.designationId);
-    if (!department || !designation || designation.departmentId !== department.id) throw new Error('Choose a valid department and its designation.');
+    const assignmentRequired = !previous?.userId;
+    const [department, designation] = await Promise.all([
+      employeeInput.departmentId ? departmentService.getDepartmentById(scope.tenantId, employeeInput.departmentId) : undefined,
+      employeeInput.designationId ? designationService.getDesignationById(scope.tenantId, employeeInput.designationId) : undefined,
+    ]);
+    if ((assignmentRequired || employeeInput.departmentId || employeeInput.designationId) && (!department || !designation || designation.departmentId !== department.id)) throw new Error('Choose a valid department and its designation.');
     if (input.reportingManagerId && input.reportingManagerId === input.id) throw new Error('Employee cannot report to themselves.');
     if (input.reportingManagerId) employee(scope, input.reportingManagerId);
     const now = new Date().toISOString();
-    const item: Employee = { ...previous, ...employeeInput, employeeCode, id: input.id ?? uid('emp'), tenantId: scope.tenantId, departmentName: department.name, designationName: designation.name, createdAt: previous?.createdAt ?? now, updatedAt: now };
+    const item: Employee = { ...previous, ...employeeInput, employeeCode, id: input.id ?? uid('emp'), tenantId: scope.tenantId, departmentName: department?.name ?? 'Not assigned', designationName: designation?.name ?? 'Not assigned', createdAt: previous?.createdAt ?? now, updatedAt: now };
     employees = [item, ...employees.filter((row) => row.id !== item.id)];
     audit({ ...scope, branchId: employeeInput.branchId }, actor, previous ? 'Employee updated' : 'Employee created', item.employeeCode, item.id);
     return item;

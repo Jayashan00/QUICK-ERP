@@ -1412,7 +1412,7 @@ public final class StateStore {
         if (isReserved(change.recordId())) throw ApiException.badRequest("Transaction records must be saved individually.");
         if (storedData(connection, tenant, change.collection(), change.recordId()) != null) return;
         JsonNode row = change.data();
-        if (row == null || !row.isObject() || !tenant.equals(Sql.text(row, "tenantId")))
+        if (!transactionBelongsToTenant(change.collection(), row, tenant))
             throw ApiException.forbidden("The transaction must belong to this company.");
         String raw = Sql.text(row, field);
         if (raw == null) throw ApiException.validation(field, "A transaction date is required.");
@@ -1423,6 +1423,16 @@ public final class StateStore {
                     : raw.length() >= 10 ? raw.substring(0, 10) : raw;
         } catch (RuntimeException error) { throw ApiException.validation(field, "Enter a valid transaction period."); }
         requireOpenPeriod(connection, tenant, date);
+    }
+
+    static boolean transactionBelongsToTenant(String collection, JsonNode row, String tenant) {
+        if (row == null || !row.isObject()) return false;
+        String owner = Sql.text(row, "tenantId");
+        if (owner != null && !tenant.equals(owner)) return false;
+        if ("pos.sales".equals(collection) || "pos.refunds".equals(collection)) {
+            return tenant.equals(Sql.text(row.path("scope"), "tenantId"));
+        }
+        return tenant.equals(owner);
     }
 
     private void guardSalesOrder(Connection connection, Principal principal, Permissions permissions, String tenant, Change change) throws SQLException {

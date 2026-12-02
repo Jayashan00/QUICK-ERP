@@ -42,6 +42,10 @@ interface ProductFormProps {
   onCancel: () => void;
   isSaving?: boolean;
   submitError?: string | null;
+  formId?: string;
+  hideActions?: boolean;
+  variant?: 'page' | 'modal';
+  onBusyChange?: (busy: boolean) => void;
 }
 
 const typeOptions = [
@@ -114,6 +118,10 @@ export function ProductForm({
   onCancel,
   isSaving = false,
   submitError,
+  formId,
+  hideActions = false,
+  variant = 'page',
+  onBusyChange,
 }: ProductFormProps) {
   const categoryQuery = useCategoryOptions(Boolean(initialData));
   const brandQuery = useBrandOptions(Boolean(initialData));
@@ -302,12 +310,20 @@ export function ProductForm({
   }));
   const busy = isSaving || isSubmitting || isCheckingIdentifiers;
   const barcodeField = register('barcode');
+  const cardClassName =
+    variant === 'modal'
+      ? 'rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 shadow-none sm:p-5'
+      : 'glass-card rounded-2xl p-6';
+
+  useEffect(() => {
+    onBusyChange?.(busy);
+  }, [busy, onBusyChange]);
 
   return (
-    <form className="space-y-6" onSubmit={handleSubmit(submitForm)} noValidate>
+    <form id={formId} className="space-y-5" onSubmit={handleSubmit(submitForm)} noValidate>
       <FormSubmitError message={submitError ?? null} />
 
-      <Card>
+      <Card className={cardClassName}>
         <FormSection title="Product Identity" description="Core tenant product identifiers and classification.">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <FormField label="Product type" required error={errors.type?.message} className="sm:col-span-2 lg:col-span-3">
@@ -415,7 +431,7 @@ export function ProductForm({
         </FormSection>
       </Card>
 
-      <Card>
+      <Card className={cardClassName}>
         <FormSection title={isService ? 'Service Pricing' : 'Pricing & Tax'} description={isService ? 'Set the standard charge for this service.' : 'Tenant-level default pricing, quantity tiers and shared Tax/VAT treatment.'}>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {!isService && <FormField label="Purchase / cost price" required error={errors.costPrice?.message} hint="Default product cost; supplier pricing is managed separately.">
@@ -497,7 +513,7 @@ export function ProductForm({
         </FormSection>
       </Card>
 
-      <Card>
+      <Card className={cardClassName}>
         <FormSection
           title={isService ? 'Service Availability' : 'Sales, Purchasing & Stock'}
           description={isService ? 'Control whether this service is available for sales.' : 'Product eligibility, one shared unit for sales, purchasing and stock, and master-level stock thresholds.'}
@@ -593,17 +609,21 @@ export function ProductForm({
         canDownload={canDownloadDocuments}
       />
 
-      <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-        <Button type="button" variant="secondary" disabled={busy} onClick={onCancel}>Cancel</Button>
-        <Button
-          type="submit"
-          leftIcon={<Save size={16} />}
-          isLoading={busy}
-          disabled={busy || (Boolean(initialData) && !isDirty)}
-        >
-          {initialData ? 'Save Changes' : isService ? 'Create Service' : 'Create Product'}
-        </Button>
-      </div>
+      {!hideActions && (
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          <Button type="button" variant="secondary" disabled={busy} onClick={onCancel}>Cancel</Button>
+          <Button
+            type="submit"
+            variant="primary"
+            className="bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white shadow-sm hover:from-[#7c3aed] hover:to-[#5b21b6]"
+            leftIcon={<Save size={16} />}
+            isLoading={busy}
+            disabled={busy || (Boolean(initialData) && !isDirty)}
+          >
+            {initialData ? 'Save Changes' : isService ? 'Create Service' : 'Create Product'}
+          </Button>
+        </div>
+      )}
     </form>
   );
 }

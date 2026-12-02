@@ -92,6 +92,12 @@ public class PlatformAdminController {
     public record ActivateTenantRequest(String ownerPassword) {
     }
 
+    public record ResetTenantAdminRequest(String email) {
+    }
+
+    public record ResetTenantAdminResponse(String email, String temporaryPassword, String emailedTo) {
+    }
+
     public record AuditLogEntry(
             String id, String actorEmail, String action, String entityType,
             String entityId, String description, String createdAt) {
@@ -1035,6 +1041,64 @@ public class PlatformAdminController {
         return getTenant(tenantId, request);
     }
 
+    @PostMapping("/tenants/{tenantId}/reset-admin-access")
+    public ResetTenantAdminResponse resetTenantAdminAccess(@PathVariable String tenantId,
+                                                            @RequestBody ResetTenantAdminRequest body,
+                                                            HttpServletRequest request) {
+        Principal principal = AuthInterceptor.principal(request);
+        requireSuperAdmin(principal);
+        if (Principal.PLATFORM_TENANT.equals(tenantId)) throw ApiException.forbidden("Cannot reset platform access here.");
+        String email = body == null || body.email() == null ? "" : body.email().trim().toLowerCase(Locale.ROOT);
+        if (!email.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
+            throw ApiException.validation("email", "Enter a valid administrator email address.");
+        }
+        String temporaryPassword = generateTemporaryPassword();
+        String[] account = db.tx(conn -> {
+            Sql.lock(conn, "t:" + tenantId);
+            String profileText = Sql.queryString(conn, "SELECT profile FROM tenants WHERE id = ? AND status = 'active'", tenantId);
+            if (profileText == null) throw ApiException.badRequest("Only an active company can reset administrator access.");
+            String adminId = Sql.queryString(conn,
+                    "SELECT id FROM app_users WHERE tenant_id = ? AND role_id = 'role-001' AND NOT super_admin ORDER BY created_at LIMIT 1", tenantId);
+            if (adminId == null) throw ApiException.notFound("Company administrator account not found.");
+            if (Sql.queryLong(conn, "SELECT COUNT(*) FROM app_users WHERE lower(email) = ? AND id <> ?", email, adminId) > 0) {
+                throw ApiException.conflict("A login account already uses this email address.");
+            }
+            Sql.update(conn, "UPDATE app_users SET email = ?, password_hash = ?, status = 'active', "
+                            + "profile = jsonb_set(profile, '{email}', to_jsonb(CAST(? AS text)), true), "
+                            + "password_changed_at = now(), failed_logins = 0, locked_until = NULL, "
+                            + "token_version = token_version + 1, updated_at = now() WHERE id = ?",
+                    email, passwordHasher.hash(temporaryPassword), email, adminId);
+            Sql.update(conn, "UPDATE login_activity SET status = 'revoked' WHERE user_id = ? AND status = 'active'", adminId);
+            Sql.update(conn, "UPDATE password_reset_tokens SET used_at = now() WHERE user_id = ? AND used_at IS NULL", adminId);
+            Sql.update(conn, "UPDATE erp_records SET data = jsonb_set(data, '{email}', to_jsonb(CAST(? AS text)), true), "
+                            + "version = version + 1, change_seq = nextval('erp_change_seq'), updated_at = now(), "
+                            + "updated_by = ?, client_id = 'server:platform' "
+                            + "WHERE tenant_id = ? AND collection = ? AND record_id = ? AND NOT deleted",
+                    email, principal.userId(), tenantId, StateStore.USERS_COLLECTION, adminId);
+            ObjectNode profile = (ObjectNode) Sql.readJson(mapper, profileText).deepCopy();
+            ObjectNode admin = profile.path("admin").isObject() ? (ObjectNode) profile.path("admin") : profile.putObject("admin");
+            admin.put("email", email);
+            admin.put("status", "active");
+            profile.put("updatedAt", Instant.now().toString());
+            Sql.update(conn, "UPDATE tenants SET profile = CAST(? AS jsonb), updated_at = now() WHERE id = ?",
+                    Sql.writeJson(mapper, profile), tenantId);
+            syncTenantAdminInPlatformFoundation(conn, tenantId, email, profile.path("updatedAt").asText());
+            recordPlatformAudit(conn, principal, "Tenant admin access reset", tenantId,
+                    "Administrator login reset and assigned to " + email + ".");
+            return new String[] {adminId, Sql.queryString(conn, "SELECT name FROM tenants WHERE id = ?", tenantId)};
+        });
+        String emailedTo = null;
+        try {
+            if (passwordResetService.inviteCompanyAdministrator(account[0], account[1])) {
+                emailedTo = email;
+            }
+        } catch (RuntimeException error) {
+            org.slf4j.LoggerFactory.getLogger(PlatformAdminController.class)
+                    .warn("Could not email new administrator access for company {}", tenantId, error);
+        }
+        return new ResetTenantAdminResponse(email, temporaryPassword, emailedTo);
+    }
+
     /**
      * Emails the new company administrator a password setup link and records it in the company's onboarding
      * (accessEmail), so the Super Admin sees that it was sent. Activation itself never fails because of email:
@@ -1420,6 +1484,30 @@ public class PlatformAdminController {
                         "updated_at = now(), updated_by = 'server:platform', client_id = 'server:platform' " +
                         "WHERE tenant_id = 'platform' AND collection = 'platform.foundation' AND record_id = '__value__'",
                 Sql.writeJson(mapper, foundation));
+    }
+
+    /** Change only the admin contact in the cached platform summary; retain every other tenant field. */
+    private void syncTenantAdminInPlatformFoundation(Connection conn, String tenantId, String email, String updatedAt) throws SQLException {
+        String foundationText = Sql.queryString(conn,
+                "SELECT data FROM erp_records WHERE tenant_id = 'platform' AND collection = 'platform.foundation' AND record_id = '__value__' AND NOT deleted");
+        if (foundationText == null) return;
+        JsonNode foundation = Sql.readJson(mapper, foundationText);
+        if (!foundation.isObject() || !foundation.path("tenants").isArray()) return;
+        for (JsonNode tenant : foundation.path("tenants")) {
+            if (!tenantId.equals(Sql.text(tenant, "id")) || !tenant.isObject()) continue;
+            ObjectNode tenantNode = (ObjectNode) tenant;
+            ObjectNode admin = tenantNode.path("admin").isObject()
+                    ? (ObjectNode) tenantNode.path("admin") : tenantNode.putObject("admin");
+            admin.put("email", email);
+            admin.put("status", "active");
+            tenantNode.put("updatedAt", updatedAt);
+            Sql.update(conn,
+                    "UPDATE erp_records SET data = CAST(? AS jsonb), version = version + 1, change_seq = nextval('erp_change_seq'), "
+                            + "updated_at = now(), updated_by = 'server:platform', client_id = 'server:platform' "
+                            + "WHERE tenant_id = 'platform' AND collection = 'platform.foundation' AND record_id = '__value__'",
+                    Sql.writeJson(mapper, foundation));
+            return;
+        }
     }
 
     private void removeTenantFromPlatformFoundation(Connection conn, String tenantId) throws SQLException {

@@ -1,7 +1,6 @@
-import { formatDate } from '@/shared/utils/formatters';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Plus, ExternalLink, List, Columns3 } from 'lucide-react';
+import { Plus, ExternalLink, List, Columns3, CheckCircle2, XCircle, RotateCcw } from 'lucide-react';
 
 import { PageContainer } from '@/shared/components/layout/PageContainer';
 import { PageHeader } from '@/shared/components/layout/PageHeader';
@@ -30,6 +29,7 @@ import { resolveCrmValueCurrency } from '@/features/crm/valueCurrency';
 import { useOpportunities } from '../hooks/useOpportunities';
 import { OpportunityFilters } from '../components/OpportunityFilters';
 import { OpportunityDetailView } from '../components/OpportunityDetailView';
+import { OpportunityFormModal } from '../components/OpportunityFormModal';
 import { PipelineBoard } from '../components/PipelineBoard';
 import { PipelineSummary } from '../components/PipelineSummary';
 import { OpportunityLostModal, type LostOpportunityValues } from '../components/OpportunityLostModal';
@@ -72,6 +72,8 @@ export function OpportunitiesPage() {
   // Modals state
   const [selectedOpportunity, setSelectedOpportunity] = useState<Opportunity | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [editingOpportunityId, setEditingOpportunityId] = useState<string | undefined>(undefined);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [pendingLostOpportunity, setPendingLostOpportunity] = useState<Opportunity | null>(null);
@@ -138,9 +140,10 @@ export function OpportunitiesPage() {
     {
       key: 'code',
       header: 'Code',
-      width: '110px',
       render: (row) => (
-        <span className="font-mono text-xs font-semibold text-slate-700">{row.code}</span>
+        <span className="inline-flex whitespace-nowrap rounded-lg bg-purple-50 px-2.5 py-1 font-mono text-xs font-semibold text-[#6d28d9]">
+          {row.code}
+        </span>
       ),
     },
     {
@@ -148,21 +151,25 @@ export function OpportunitiesPage() {
       header: 'Opportunity Name',
       sortable: true,
       render: (row) => (
-        <div>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setSelectedOpportunity(row);
-              setIsDetailOpen(true);
-            }}
-            className="text-left font-semibold text-blue-600 hover:text-blue-800 hover:underline"
-          >
-            {row.name}
-          </button>
-          <div className="text-xs text-slate-500">
-            {row.customerName}
-            {row.leadName ? ` · Lead: ${row.leadName}` : ''}
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#7c3aed] text-xs font-bold text-white shadow-2xs">
+            {row.name.charAt(0).toUpperCase()}
+          </span>
+          <div className="min-w-0">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setSelectedOpportunity(row);
+                setIsDetailOpen(true);
+              }}
+              className="block truncate text-left font-semibold text-slate-900 hover:text-[#6d28d9] hover:underline"
+            >
+              {row.name}
+            </button>
+            <div className="truncate text-xs text-slate-500">
+              {row.customerName}
+            </div>
           </div>
         </div>
       ),
@@ -170,10 +177,9 @@ export function OpportunitiesPage() {
     {
       key: 'stage',
       header: 'Stage',
-      width: '160px',
       render: (row) => canEdit ? (
         <select
-          className={cn(controlBase, 'h-8 py-0 text-xs')}
+          className={cn(controlBase, 'h-8 w-36 py-0 text-xs')}
           value={row.stage}
           aria-label={`Update stage for ${row.name}`}
           onClick={(event) => event.stopPropagation()}
@@ -192,57 +198,16 @@ export function OpportunitiesPage() {
       key: 'expectedValue',
       header: 'Expected Value',
       align: 'right',
-      width: '140px',
       sortable: true,
       render: (row) => (
-        <div className="text-right font-semibold text-slate-900">
+        <div className="whitespace-nowrap text-right font-semibold text-slate-900">
           {formatWholeMoneyInCurrency(row.expectedValue, resolveCrmValueCurrency(row.expectedCurrency))}
         </div>
       ),
     },
     {
-      key: 'probability',
-      header: 'Probability',
-      align: 'center',
-      width: '120px',
-      render: (row) => (
-        <div className="flex items-center justify-center gap-2">
-          <div className="h-2 w-14 overflow-hidden rounded-full bg-slate-100">
-            <div
-              className="h-full rounded-full bg-emerald-500"
-              style={{ width: `${Math.min(100, Math.max(0, row.probability))}%` }}
-            />
-          </div>
-          <span className="text-xs font-medium text-slate-600">{row.probability}%</span>
-        </div>
-      ),
-    },
-    {
-      key: 'expectedCloseDate',
-      header: 'Close Date',
-      width: '120px',
-      render: (row) => (
-        <span className="text-xs text-slate-600">
-          {row.expectedCloseDate
-            ? formatDate(row.expectedCloseDate)
-            : '—'}
-        </span>
-      ),
-    },
-    {
-      key: 'salesOwnerName',
-      header: 'Owner',
-      width: '140px',
-      render: (row) => (
-        <span className="text-xs font-medium text-slate-700">
-          {row.salesOwnerName || 'Unassigned'}
-        </span>
-      ),
-    },
-    {
       key: 'status',
       header: 'Status',
-      width: '90px',
       render: (row) => <StatusBadge status={row.status} />,
     },
   ];
@@ -268,8 +233,12 @@ export function OpportunitiesPage() {
           canCreate && (
             <Button
               variant="primary"
+              className="rounded-xl bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white shadow-md shadow-purple-500/20 hover:from-[#7c3aed] hover:to-[#5b21b6]"
               leftIcon={<Plus size={16} />}
-              onClick={() => navigate('/crm/opportunities/new')}
+              onClick={() => {
+                setEditingOpportunityId(undefined);
+                setIsFormOpen(true);
+              }}
             >
               Create Opportunity
             </Button>
@@ -283,7 +252,7 @@ export function OpportunitiesPage() {
 
       <FormSubmitError message={actionError} className="mb-4" />
 
-      <div className="mb-4 flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+      <div className="glass-card mb-4 flex flex-col gap-3 rounded-2xl p-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="inline-flex w-fit rounded-lg bg-slate-100 p-1" role="group" aria-label="Opportunity view">
           <Button
             size="sm"
@@ -350,7 +319,10 @@ export function OpportunitiesPage() {
               <Button
                 variant="primary"
                 size="sm"
-                onClick={() => navigate('/crm/opportunities/new')}
+                onClick={() => {
+                  setEditingOpportunityId(undefined);
+                  setIsFormOpen(true);
+                }}
               >
                 Add First Opportunity
               </Button>
@@ -361,46 +333,36 @@ export function OpportunitiesPage() {
             setIsDetailOpen(true);
           }}
           rowActions={(opp) => {
-            const actions: DropdownItem[] = [
-              {
-                key: 'view',
-                label: 'Quick View',
-                onClick: () => {
-                  setSelectedOpportunity(opp);
-                  setIsDetailOpen(true);
-                },
-              },
-              {
-                key: 'full-page',
-                label: 'Open Full Page',
-                onClick: () => {
-                  navigate(`/crm/opportunities/${opp.id}`);
-                },
-              },
-            ];
+            const actions: DropdownItem[] = [];
 
             if (canEdit) {
               actions.push({
                 key: 'edit',
                 label: 'Edit Opportunity',
-                onClick: () => navigate(`/crm/opportunities/${opp.id}/edit`),
+                onClick: () => {
+                  setEditingOpportunityId(opp.id);
+                  setIsFormOpen(true);
+                },
               });
 
               if (opp.status === 'open') {
                 actions.push({
                   key: 'mark-won',
                   label: 'Mark Won',
+                  icon: <CheckCircle2 size={14} />,
                   onClick: () => void handleMoveStage(opp, 'closed_won'),
                 });
                 actions.push({
                   key: 'mark-lost',
                   label: 'Mark Lost',
+                  icon: <XCircle size={14} />,
                   onClick: () => setPendingLostOpportunity(opp),
                 });
               } else {
                 actions.push({
                   key: 'reopen',
                   label: 'Reopen Opportunity',
+                  icon: <RotateCcw size={14} />,
                   onClick: () => void reopenOpportunity(opp),
                 });
               }
@@ -478,9 +440,11 @@ export function OpportunitiesPage() {
               {canEdit && selectedOpportunity && (
                 <Button
                   variant="primary"
+                  className="bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white shadow-sm hover:from-[#7c3aed] hover:to-[#5b21b6]"
                   onClick={() => {
                     setIsDetailOpen(false);
-                    navigate(`/crm/opportunities/${selectedOpportunity.id}/edit`);
+                    setEditingOpportunityId(selectedOpportunity.id);
+                    setIsFormOpen(true);
                   }}
                 >
                   Edit Opportunity
@@ -519,6 +483,16 @@ export function OpportunitiesPage() {
           });
         }}
       />
+      {(canCreate || canEdit) && (
+        <OpportunityFormModal
+          isOpen={isFormOpen}
+          opportunityId={editingOpportunityId}
+          onClose={() => {
+            setIsFormOpen(false);
+            setEditingOpportunityId(undefined);
+          }}
+        />
+      )}
     </PageContainer>
   );
 }

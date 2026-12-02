@@ -40,6 +40,146 @@ class AiOrchestrationTest {
         verifyNoInteractions(provider, limits);
     }
 
+    @Test void lowStocksQuestionUsesVerifiedQueryWithoutModelRounds() {
+        var inventoryScope = new AccessContext("tenant-a", "user-a", "role-a", Set.of("inventory.stock.view"),
+                Set.of("chatbot", "inventory"), List.of("branch-a"), "branch-a");
+        var dataGateway = mock(AiExecutionGateway.class);
+        var orchestrator = mock(AiToolOrchestrator.class);
+        var result = new ObjectMapper().createObjectNode().put("operation", "get_low_stock_products")
+                .put("status", "SUCCESS").put("count", 1).put("returnedCount", 1).put("truncated", false);
+        result.putArray("data").addObject().put("name", "Widget").put("quantityAvailable", 2).put("reorderLevel", 5);
+        when(access.resolve(principal, "branch-a", AiModels.Intent.UNSUPPORTED)).thenReturn(inventoryScope);
+        when(conversations.resolveId(any(), eq(inventoryScope))).thenReturn("conversation-a");
+        when(conversations.history("conversation-a", inventoryScope)).thenReturn(List.of());
+        when(provider.model()).thenReturn("test-model");
+        when(dataGateway.executeStructured(eq("get_low_stock_products"), isNull(), eq(inventoryScope))).thenReturn(result);
+        var subject = new AiAssistantService(access, conversations, audit, limits, provider, dataGateway,
+                new AppProperties.Ai(), orchestrator);
+        var answer = subject.chat(principal, "what are the low stocks products", null, "branch-a");
+        assertEquals("get_low_stock_products", answer.source().tool());
+        assertEquals(1, answer.data().path("count").asInt());
+        assertTrue(answer.message().contains("1 tracked product"));
+        verifyNoInteractions(orchestrator);
+    }
+
+    @Test void profitQuestionUsesPostedLedgerWithoutModelRounds() {
+        var financialScope = new AccessContext("tenant-a", "user-a", "role-a", Set.of("finance.reports.view"),
+                Set.of("chatbot", "finance"), List.of("branch-a"), "branch-a");
+        var dataGateway = mock(AiExecutionGateway.class);
+        var orchestrator = mock(AiToolOrchestrator.class);
+        var result = new ObjectMapper().createObjectNode().put("operation", "get_profit_loss")
+                .put("status", "SUCCESS").put("currency", "LKR").put("revenue", 1500)
+                .put("expenses", 0).put("profit", 1500);
+        when(access.resolve(principal, "branch-a", AiModels.Intent.UNSUPPORTED)).thenReturn(financialScope);
+        when(conversations.resolveId(any(), eq(financialScope))).thenReturn("conversation-a");
+        when(conversations.history("conversation-a", financialScope)).thenReturn(List.of());
+        when(provider.model()).thenReturn("test-model");
+        when(dataGateway.executeStructured(eq("get_profit_loss"), isNull(), eq(financialScope))).thenReturn(result);
+        var answer = new AiAssistantService(access, conversations, audit, limits, provider, dataGateway,
+                new AppProperties.Ai(), orchestrator).chat(principal, "tell me total profit of the company", null, "branch-a");
+        assertEquals("get_profit_loss", answer.source().tool());
+        assertTrue(answer.message().contains("LKR 1500.00"));
+        verifyNoInteractions(orchestrator);
+    }
+
+    @Test void outOfStockQuestionUsesProductLevelQuery() {
+        var inventoryScope = new AccessContext("tenant-a", "user-a", "role-a", Set.of("inventory.stock.view", "products.view"),
+                Set.of("chatbot", "inventory", "products"), List.of("branch-a"), "branch-a");
+        var dataGateway = mock(AiExecutionGateway.class);
+        var orchestrator = mock(AiToolOrchestrator.class);
+        var result = new ObjectMapper().createObjectNode().put("operation", "get_out_of_stock_products")
+                .put("status", "SUCCESS").put("count", 3).put("returnedCount", 3).put("truncated", false);
+        result.putArray("data");
+        when(access.resolve(principal, "branch-a", AiModels.Intent.UNSUPPORTED)).thenReturn(inventoryScope);
+        when(conversations.resolveId(any(), eq(inventoryScope))).thenReturn("conversation-a");
+        when(conversations.history("conversation-a", inventoryScope)).thenReturn(List.of());
+        when(provider.model()).thenReturn("test-model");
+        when(dataGateway.executeStructured(eq("get_out_of_stock_products"), isNull(), eq(inventoryScope))).thenReturn(result);
+        var answer = new AiAssistantService(access, conversations, audit, limits, provider, dataGateway,
+                new AppProperties.Ai(), orchestrator).chat(principal, "how many products are out of stocks", null, "branch-a");
+        assertEquals("get_out_of_stock_products", answer.source().tool());
+        assertTrue(answer.message().contains("3 tracked products are out of stock"));
+        verifyNoInteractions(orchestrator);
+    }
+
+    @Test void namedStockQuestionReturnsQuantityWithoutModelRounds() {
+        var inventoryScope = new AccessContext("tenant-a", "user-a", "role-a", Set.of("inventory.stock.view", "products.view"),
+                Set.of("chatbot", "inventory", "products"), List.of("branch-a"), "branch-a");
+        var dataGateway = mock(AiExecutionGateway.class);
+        var orchestrator = mock(AiToolOrchestrator.class);
+        var result = new ObjectMapper().createObjectNode().put("operation", "get_product_stock")
+                .put("status", "SUCCESS").put("count", 1).put("returnedCount", 1).put("truncated", false);
+        result.putArray("data").addObject().put("name", "Line Interactive UPS")
+                .put("trackInventory", true).put("quantityAvailable", 18);
+        when(access.resolve(principal, "branch-a", AiModels.Intent.UNSUPPORTED)).thenReturn(inventoryScope);
+        when(conversations.resolveId(any(), eq(inventoryScope))).thenReturn("conversation-a");
+        when(conversations.history("conversation-a", inventoryScope)).thenReturn(List.of());
+        when(provider.model()).thenReturn("test-model");
+        when(dataGateway.executeStructured(eq("get_product_stock"), any(), eq(inventoryScope))).thenReturn(result);
+        var answer = new AiAssistantService(access, conversations, audit, limits, provider, dataGateway,
+                new AppProperties.Ai(), orchestrator).chat(principal, "how many ups in the stock", null, "branch-a");
+        assertEquals("get_product_stock", answer.source().tool());
+        assertTrue(answer.message().contains("18 available"));
+        verify(dataGateway).executeStructured(eq("get_product_stock"), argThat(args -> "ups".equals(args.path("search").asText())), eq(inventoryScope));
+        verifyNoInteractions(orchestrator);
+    }
+
+    @Test void singlishCompanyNameQuestionUsesTenantRecord() {
+        var dataGateway = mock(AiExecutionGateway.class);
+        var orchestrator = mock(AiToolOrchestrator.class);
+        var result = new ObjectMapper().createObjectNode().put("operation", "get_current_company").put("status", "SUCCESS");
+        result.putArray("data").addObject().put("name", "Quick Solutions");
+        when(access.resolve(principal, "branch-a", AiModels.Intent.UNSUPPORTED)).thenReturn(scope);
+        when(conversations.resolveId(any(), eq(scope))).thenReturn("conversation-a");
+        when(conversations.history("conversation-a", scope)).thenReturn(List.of());
+        when(provider.model()).thenReturn("test-model");
+        when(dataGateway.executeStructured(eq("get_current_company"), isNull(), eq(scope))).thenReturn(result);
+        var answer = new AiAssistantService(access, conversations, audit, limits, provider, dataGateway,
+                new AppProperties.Ai(), orchestrator).chat(principal, "ape company name ek mokkd", null, "branch-a");
+        assertEquals("get_current_company", answer.source().tool());
+        assertTrue(answer.message().contains("Quick Solutions"));
+        verifyNoInteractions(orchestrator);
+    }
+
+    @Test void singlishRoleQuestionUsesAssignedRoleInsteadOfCompanyData() {
+        var dataGateway = mock(AiExecutionGateway.class);
+        var orchestrator = mock(AiToolOrchestrator.class);
+        var result = new ObjectMapper().createObjectNode().put("operation", "get_current_role").put("status", "SUCCESS");
+        result.putArray("data").addObject().put("name", "Administrator");
+        when(access.resolve(principal, "branch-a", AiModels.Intent.UNSUPPORTED)).thenReturn(scope);
+        when(conversations.resolveId(any(), eq(scope))).thenReturn("conversation-a");
+        when(conversations.history("conversation-a", scope)).thenReturn(List.of());
+        when(provider.model()).thenReturn("test-model");
+        when(dataGateway.executeStructured(eq("get_current_role"), isNull(), eq(scope))).thenReturn(result);
+        var answer = new AiAssistantService(access, conversations, audit, limits, provider, dataGateway,
+                new AppProperties.Ai(), orchestrator).chat(principal, "mage role ek mokkd", null, "branch-a");
+        assertEquals("get_current_role", answer.source().tool());
+        assertTrue(answer.message().contains("Administrator"));
+        verify(dataGateway, never()).executeStructured(eq("get_current_company"), any(), any());
+        verifyNoInteractions(orchestrator);
+    }
+
+    @Test void singlishCompanyAddressQuestionsUseSavedProfile() {
+        var dataGateway = mock(AiExecutionGateway.class);
+        var orchestrator = mock(AiToolOrchestrator.class);
+        var result = new ObjectMapper().createObjectNode().put("operation", "get_current_company_profile")
+                .put("status", "SUCCESS").put("count", 1);
+        result.putArray("data").addObject().put("address", "7 Main Street, Colombo, 00100, Sri Lanka");
+        when(access.resolve(principal, "branch-a", AiModels.Intent.UNSUPPORTED)).thenReturn(scope);
+        when(conversations.resolveId(any(), eq(scope))).thenReturn("conversation-a");
+        when(conversations.history("conversation-a", scope)).thenReturn(List.of());
+        when(provider.model()).thenReturn("test-model");
+        when(dataGateway.executeStructured(eq("get_current_company_profile"), isNull(), eq(scope))).thenReturn(result);
+        var subject = new AiAssistantService(access, conversations, audit, limits, provider, dataGateway,
+                new AppProperties.Ai(), orchestrator);
+        for (String question : List.of("company eke addrees ek mokkd", "company eke headquarters eke addrees ek mokkd")) {
+            var answer = subject.chat(principal, question, null, "branch-a");
+            assertEquals("get_current_company_profile", answer.source().tool());
+            assertTrue(answer.message().contains("7 Main Street"));
+        }
+        verifyNoInteractions(orchestrator);
+    }
+
     @Test void followupUsesAuthorizedHistoryAndDoesNotInventData() {
         when(provider.understand(eq("What about last month?"), anyList())).thenReturn(
                 new AiRequestUnderstanding("Compare last month sales", List.of("sales"), true, false, false, false, "", "monthly_sales", true));

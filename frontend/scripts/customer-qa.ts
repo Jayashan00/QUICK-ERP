@@ -23,8 +23,8 @@ const baseCustomer = {
 const created = await customerService.createCustomer(scope, baseCustomer);
 assert.equal(created.code, 'CUST-0006');
 assert.equal(created.creditLimit, 1251);
-assert.equal(created.paymentTermCode, 'NET30');
-assert.equal(created.paymentTermsDays, 30);
+assert.equal(created.paymentTermCode, undefined);
+assert.equal(created.paymentTermsDays, undefined);
 
 await assert.rejects(
   () => customerService.createCustomer(scope, {
@@ -60,6 +60,15 @@ const updated = await customerService.updateCustomer(scope, created.id, {
   code: 'CUST-MANUAL',
 } as Parameters<typeof customerService.updateCustomer>[2]);
 assert.equal(updated.code, created.code);
+assert.equal(updated.paymentTermCode, undefined);
+
+const withTerms = await customerService.updateCustomer(scope, created.id, { paymentTermCode: 'NET30' });
+assert.equal(withTerms.paymentTermCode, 'NET30');
+assert.equal(withTerms.paymentTermsDays, 30);
+
+const withoutTerms = await customerService.updateCustomer(scope, created.id, { paymentTermCode: '' });
+assert.equal(withoutTerms.paymentTermCode, undefined);
+assert.equal(withoutTerms.paymentTermsDays, undefined);
 
 const nextCustomer = await customerService.createCustomer(scope, {
   ...baseCustomer,

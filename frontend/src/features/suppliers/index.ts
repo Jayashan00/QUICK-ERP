@@ -4,6 +4,7 @@ export * from './pages/SupplierEditPage';
 export * from './pages/SupplierDetailPage';
 
 export * from './components/SupplierForm';
+export * from './components/SupplierFormModal';
 export * from './components/SupplierOverview';
 export * from './components/SupplierDocuments';
 export * from './components/SupplierNotes';

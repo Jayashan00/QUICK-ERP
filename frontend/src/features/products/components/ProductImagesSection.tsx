@@ -53,7 +53,7 @@ export function ProductImagesSection({ productId, canManage }: ProductImagesSect
   };
 
   return (
-    <Card>
+    <Card className="glass-card rounded-2xl p-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h2 className="text-base font-semibold text-slate-900">Product Images</h2>

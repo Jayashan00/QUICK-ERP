@@ -1,6 +1,6 @@
 import { formatDateTime } from '@/shared/utils/formatters';
 import { useMemo, useState } from "react";
-import { Gauge } from "lucide-react";
+import { Activity, Flame, Gauge, Package, TrendingUp } from "lucide-react";
 import { useCategoryOptions } from "@/features/products/hooks/useProductMasterData";
 import { DataTable } from "@/shared/components/tables/DataTable";
 import type { Column } from "@/shared/components/tables/TableHeader";
@@ -55,18 +55,81 @@ export function StockVelocityPage() {
   );
   const query = useStockVelocity(params);
   const columns: Column<StockVelocityItem>[] = [
-    { key: "productName", header: "Product", sortable: true, render: (row) => <div><div className="font-semibold text-slate-900">{row.productName}</div><div className="text-xs text-slate-500">{row.categoryName}</div></div> },
-    { key: "sku", header: "SKU", sortable: true, render: (row) => <span className="font-mono text-xs font-semibold">{row.sku}</span> },
-    { key: "stockOnHand", header: "Stock On Hand", align: "right", sortable: true },
-    { key: "movementQuantity", header: "Movement Qty", align: "right", sortable: true },
-    { key: "inboundQuantity", header: "Stock In", align: "right", sortable: true },
-    { key: "outboundQuantity", header: "Stock Out", align: "right", sortable: true },
-    { key: "inboundPerDay", header: "In / Day", align: "right", sortable: true, render: (row) => row.inboundPerDay.toFixed(2) },
-    { key: "outboundPerDay", header: "Out / Day", align: "right", sortable: true, render: (row) => row.outboundPerDay.toFixed(2) },
+    {
+      key: "productName",
+      header: "Product",
+      sortable: true,
+      render: (row) => (
+        <div className="flex items-center gap-2.5">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-purple-100 text-[#6d28d9]">
+            <Package size={16} aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <div className="truncate font-semibold text-slate-900">{row.productName}</div>
+            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+              <span className="max-w-[160px] truncate rounded-md bg-purple-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#6d28d9]">
+                {row.sku}
+              </span>
+              <span>· {row.categoryName}</span>
+            </div>
+          </div>
+        </div>
+      ),
+    },
+    { key: "stockOnHand", header: "On Hand", align: "right", sortable: true },
+    {
+      key: "movementQuantity",
+      header: "In / Out",
+      align: "right",
+      sortable: true,
+      render: (row) => (
+        <div className="whitespace-nowrap text-xs">
+          <span className="font-semibold text-[#00a854]">+{row.inboundQuantity}</span>
+          <span className="mx-1 text-slate-300">/</span>
+          <span className="font-semibold text-red-600">-{row.outboundQuantity}</span>
+        </div>
+      ),
+    },
+    {
+      key: "outboundPerDay",
+      header: "In / Out Day",
+      align: "right",
+      sortable: true,
+      render: (row) => (
+        <span className="whitespace-nowrap text-xs text-slate-700">
+          {row.inboundPerDay.toFixed(2)} / {row.outboundPerDay.toFixed(2)}
+        </span>
+      ),
+    },
     { key: "movementCount", header: "Movements", align: "right", sortable: true },
-    { key: "lastMovementAt", header: "Last Movement", sortable: true, render: (row) => row.lastMovementAt ? formatDateTime(row.lastMovementAt) : "—" },
-    { key: "velocityClass", header: "Velocity", sortable: true, render: (row) => <StatusBadge status={row.velocityClass} label={velocityLabels[row.velocityClass]} tone={velocityTones[row.velocityClass]} /> },
+    {
+      key: "lastMovementAt",
+      header: "Last Movement",
+      sortable: true,
+      render: (row) => (
+        <span className="whitespace-nowrap text-xs text-slate-600">
+          {row.lastMovementAt ? formatDateTime(row.lastMovementAt) : "—"}
+        </span>
+      ),
+    },
+    {
+      key: "velocityClass",
+      header: "Velocity",
+      sortable: true,
+      render: (row) => (
+        <StatusBadge
+          status={row.velocityClass}
+          label={velocityLabels[row.velocityClass]}
+          tone={velocityTones[row.velocityClass]}
+        />
+      ),
+    },
   ];
+  const rows = query.data?.data ?? [];
+  const fastCount = rows.filter((r) => r.velocityClass === "fast").length;
+  const mediumSlowCount = rows.filter((r) => r.velocityClass === "medium" || r.velocityClass === "slow").length;
+  const totalMovementQty = rows.reduce((s, r) => s + r.movementQuantity, 0);
+
   const reset = () => {
     filters.reset();
     setCategoryId("all");
@@ -76,7 +139,54 @@ export function StockVelocityPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Stock Velocity" description="Review stock moving in and out by product across your permitted branches and locations." actions={<InventoryExportActions request={{ kind: "velocity", params: { ...params, permittedBranchIds: filters.permittedBranchIds } }} />} />
-      <div className="flex items-start gap-3 rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-900"><Gauge className="mt-0.5 shrink-0" size={18} /><p>Daily rates divide physical movement quantities by calendar days in the selected period. Reservations, opening balances, and stock counts are excluded. Current on-hand stock is shown separately. Fast means 6+ movements or 30+ units, Medium means 3+ or 10+, and Slow means some movement.</p></div>
+      <div className="glass-card flex items-start gap-3 rounded-2xl border-purple-200/80 bg-purple-50/70 p-4 text-sm text-[#5b21b6]">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-purple-100 text-[#6d28d9]">
+          <Gauge size={16} aria-hidden="true" />
+        </span>
+        <p className="pt-0.5">Daily rates divide physical movement quantities by calendar days in the selected period. Reservations, opening balances, and stock counts are excluded. Current on-hand stock is shown separately. Fast means 6+ movements or 30+ units, Medium means 3+ or 10+, and Slow means some movement.</p>
+      </div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#6d28d9] text-white shadow-sm">
+            <Package size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Tracked Products</span>
+            <p className="mt-1 text-2xl font-bold text-slate-900">{query.data?.total ?? 0}</p>
+            <p className="mt-1 text-xs text-slate-500">Matching velocity filters</p>
+          </div>
+        </div>
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#00b85c] text-white shadow-sm">
+            <Flame size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Fast Moving</span>
+            <p className="mt-1 text-2xl font-bold text-slate-900">{fastCount}</p>
+            <p className="mt-1 text-xs text-slate-500">High turnover on page</p>
+          </div>
+        </div>
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#f97316] text-white shadow-sm">
+            <TrendingUp size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Medium / Slow</span>
+            <p className="mt-1 text-2xl font-bold text-slate-900">{mediumSlowCount}</p>
+            <p className="mt-1 text-xs text-slate-500">Moderate turnover on page</p>
+          </div>
+        </div>
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#2563eb] text-white shadow-sm">
+            <Activity size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Movement Qty</span>
+            <p className="mt-1 text-2xl font-bold text-slate-900">{totalMovementQty}</p>
+            <p className="mt-1 text-xs text-slate-500">Total units moved on page</p>
+          </div>
+        </div>
+      </div>
       {dateFrom && dateTo && dateFrom > dateTo && <p role="alert" className="text-sm text-red-700">The start date must be on or before the end date.</p>}
       {query.error ? <ErrorState title="Unable to load stock velocity" message="Velocity data could not be calculated for this inventory scope." onRetry={() => void query.refetch()} /> : (
         <DataTable

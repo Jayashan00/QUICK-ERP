@@ -48,7 +48,8 @@ final class AiGroundingGuard {
         String normalized = key.toLowerCase(java.util.Locale.ROOT);
         return normalized.equals("value") || normalized.equals("absolute") || normalized.contains("amount")
                 || normalized.contains("price") || normalized.contains("cost") || normalized.contains("balance")
-                || normalized.equals("budget");
+                || normalized.equals("budget") || normalized.equals("revenue") || normalized.equals("expenses")
+                || normalized.equals("profit");
     }
 
     private static void collectNumbers(JsonNode node, String key, Set<BigDecimal> values, Set<String> currencies,

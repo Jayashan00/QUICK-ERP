@@ -65,7 +65,7 @@ export function PipelineColumn({
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIsDragOver(false);
       }}
       onDrop={handleDrop}
-      className={`flex w-80 shrink-0 flex-col rounded-xl p-3 border max-h-full transition-colors ${isDragOver ? 'border-blue-400 bg-blue-50/80' : 'border-slate-200/70 bg-slate-50/80'}`}
+      className={`glass-card flex w-full min-w-0 flex-col rounded-2xl p-4 transition-colors ${isDragOver ? 'border-purple-400 bg-purple-50/70' : ''}`}
     >
       {/* Column Header */}
       <div className="mb-3 flex items-center justify-between border-b border-slate-200/60 pb-2.5">

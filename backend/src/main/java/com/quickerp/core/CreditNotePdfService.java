@@ -99,6 +99,7 @@ public final class CreditNotePdfService {
         return node instanceof ObjectNode object ? object.deepCopy() : null;
     }
     private Set<String> allowedBranches(Connection connection, Principal principal) throws SQLException {
+        if (TenantBranchAccess.isAdministrator(principal)) return TenantBranchAccess.administratorBranches(connection, principal);
         Set<String> result = new LinkedHashSet<>();
         JsonNode profile = Sql.readJson(mapper, Sql.queryString(connection, "SELECT profile::text FROM app_users WHERE id = ? AND tenant_id = ?", principal.userId(), principal.tenantId()));
         for (String field : List.of("allowedBranchIds", "branchIds")) if (profile.path(field).isArray()) profile.path(field).forEach(value -> { if (!value.asText().isBlank()) result.add(value.asText()); });

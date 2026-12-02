@@ -247,6 +247,7 @@ public final class QuotationDeliveryService {
     }
 
     private Set<String> allowedBranches(Connection connection, Principal principal) throws SQLException {
+        if (TenantBranchAccess.isAdministrator(principal)) return TenantBranchAccess.administratorBranches(connection, principal);
         Set<String> result = new LinkedHashSet<>();
         String profileText = Sql.queryString(connection,
                 "SELECT profile::text FROM app_users WHERE id = ? AND tenant_id = ?", principal.userId(), principal.tenantId());

@@ -5,6 +5,7 @@ import { useTenant } from '@/core/tenant/tenant-context';
 import { useDebounce } from '@/shared/hooks/useDebounce';
 import { productKeys } from '../queries/productKeys';
 import { productHandoffKeys } from '../queries/productHandoffKeys';
+import { salesKeys } from '@/features/sales/queries/salesKeys';
 import {
   productService,
   type GetProductsParams,
@@ -135,6 +136,7 @@ export function useProductMutations() {
   const invalidateProducts = () => Promise.all([
     queryClient.invalidateQueries({ queryKey: productKeys.all }),
     queryClient.invalidateQueries({ queryKey: productHandoffKeys.all }),
+    queryClient.invalidateQueries({ queryKey: salesKeys.all }),
   ]);
 
   const createMutation = useMutation({
@@ -149,6 +151,10 @@ export function useProductMutations() {
   const statusMutation = useMutation({
     mutationFn: ({ id, status }: { id: string; status: 'active' | 'inactive' }) =>
       productService.setStatus(requireTenant(), id, status),
+    onSuccess: invalidateProducts,
+  });
+  const activateAllMutation = useMutation({
+    mutationFn: () => productService.activateAll(requireTenant()),
     onSuccess: invalidateProducts,
   });
   const archiveMutation = useMutation({
@@ -166,11 +172,12 @@ export function useProductMutations() {
       updateMutation.mutateAsync({ id, values }),
     setProductStatus: (id: string, status: 'active' | 'inactive') =>
       statusMutation.mutateAsync({ id, status }),
+    activateAll: activateAllMutation.mutateAsync,
     archiveProduct: archiveMutation.mutateAsync,
     deleteProduct: deleteMutation.mutateAsync,
     isCreating: createMutation.isPending,
     isUpdating: updateMutation.isPending,
-    isChangingStatus: statusMutation.isPending,
+    isChangingStatus: statusMutation.isPending || activateAllMutation.isPending,
     isArchiving: archiveMutation.isPending,
     isDeleting: deleteMutation.isPending,
     isSaving: createMutation.isPending || updateMutation.isPending,

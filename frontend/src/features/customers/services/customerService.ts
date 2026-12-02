@@ -110,15 +110,18 @@ export const customerService = {
     if (!localization.supportedCurrencies.includes(currency)) {
       throw new Error(`${currency || 'Selected currency'} is not supported by this company`);
     }
-    const paymentTerm = tenantSettingsService.requirePaymentTerm(scope.tenantId, data.paymentTermCode ?? data.paymentTermsDays);
+    const paymentTermValue = data.paymentTermCode ?? data.paymentTermsDays;
+    const paymentTerm = paymentTermValue === undefined || paymentTermValue === ''
+      ? undefined
+      : tenantSettingsService.requirePaymentTerm(scope.tenantId, paymentTermValue);
     const now = new Date().toISOString();
     const newCustomer: Customer = {
       ...data,
       code: generateCustomerCode(scope.tenantId),
       currency,
       creditLimit: data.creditLimit === undefined ? undefined : Math.round(data.creditLimit),
-      paymentTermCode: paymentTerm.code,
-      paymentTermsDays: paymentTerm.dueDays,
+      paymentTermCode: paymentTerm?.code,
+      paymentTermsDays: paymentTerm?.dueDays,
       id: crypto.randomUUID(),
       tenantId: scope.tenantId,
       branchId: scope.branchId,
@@ -145,7 +148,10 @@ export const customerService = {
     if (!localization.supportedCurrencies.includes(currency)) {
       throw new Error(`${currency || 'Selected currency'} is not supported by this company`);
     }
-    const paymentTerm = tenantSettingsService.requirePaymentTerm(scope.tenantId, data.paymentTermCode ?? data.paymentTermsDays ?? customersStore[index].paymentTermCode ?? customersStore[index].paymentTermsDays);
+    const paymentTermValue = data.paymentTermCode ?? data.paymentTermsDays ?? customersStore[index].paymentTermCode ?? customersStore[index].paymentTermsDays;
+    const paymentTerm = paymentTermValue === undefined || paymentTermValue === ''
+      ? undefined
+      : tenantSettingsService.requirePaymentTerm(scope.tenantId, paymentTermValue);
 
     const updated: Customer = {
       ...customersStore[index],
@@ -154,8 +160,8 @@ export const customerService = {
       code: customersStore[index].code,
       currency,
       ...(data.creditLimit === undefined ? {} : { creditLimit: Math.round(data.creditLimit) }),
-      paymentTermCode: paymentTerm.code,
-      paymentTermsDays: paymentTerm.dueDays,
+      paymentTermCode: paymentTerm?.code,
+      paymentTermsDays: paymentTerm?.dueDays,
       tenantId: customersStore[index].tenantId,
       branchId: customersStore[index].branchId,
       createdAt: customersStore[index].createdAt,

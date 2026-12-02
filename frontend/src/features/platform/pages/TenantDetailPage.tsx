@@ -87,6 +87,7 @@ export function TenantDetailPage() {
   const [pendingModules, setPendingModules] = useState<TenantModule[]>([]);
   const [statusConfirm, setStatusConfirm] = useState(false);
   const [resetConfirm, setResetConfirm] = useState(false);
+  const [resetEmail, setResetEmail] = useState('');
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [suspendPromptModal, setSuspendPromptModal] = useState(false);
   const [disableConfirm, setDisableConfirm] = useState<{ module: TenantModule; dependents: TenantModule[] } | null>(null);
@@ -203,7 +204,7 @@ export function TenantDetailPage() {
   const status = usePlatformMutation(() =>
     platformService.setTenantStatus(tenantId, tenant?.status === 'active' ? 'suspended' : 'active'),
   );
-  const resetAdmin = usePlatformMutation(() => platformService.resetTenantAdmin(tenantId));
+  const resetAdmin = usePlatformMutation((email: string) => platformService.resetTenantAdmin(tenantId, email));
   const updateCompany = usePlatformMutation((input: PlatformTenantInput) =>
     platformService.updateTenant(tenantId, input),
   );
@@ -516,7 +517,7 @@ export function TenantDetailPage() {
             variant="secondary"
             className="rounded-xl border-slate-200/90 bg-white/85 shadow-2xs hover:bg-white"
             leftIcon={<KeyRound size={15} />}
-            onClick={() => setResetConfirm(true)}
+            onClick={() => { setResetEmail(tenant.admin.email); setResetConfirm(true); }}
           >
             Reset Admin Access
           </Button>
@@ -1090,21 +1091,30 @@ export function TenantDetailPage() {
         onCancel={() => setStatusConfirm(false)}
       />
 
-      <ConfirmDialog
-        isOpen={resetConfirm}
-        title="Reset Tenant Admin Invitation"
-        message={`Send a fresh access setup invite to ${tenant.admin.email}?`}
-        onConfirm={async () => {
+      <Modal isOpen={resetConfirm} title="Reset Tenant Admin Access" onClose={() => setResetConfirm(false)}>
+        <form className="space-y-4" onSubmit={async (event) => {
+          event.preventDefault();
           try {
-            await resetAdmin.mutateAsync();
-            appToast.success('Admin access invitation reset.');
+            const credentials = await resetAdmin.mutateAsync(resetEmail);
             setResetConfirm(false);
+            setIssuedCredentials(credentials);
+            appToast.success(credentials.emailedTo
+              ? `Password setup email sent to ${credentials.emailedTo}.`
+              : 'Admin access reset. Give the administrator the sign-in details shown.');
           } catch (error) {
             appToast.error(error instanceof Error ? error.message : 'Unable to reset admin access.');
           }
-        }}
-        onCancel={() => setResetConfirm(false)}
-      />
+        }}>
+          <p className="text-sm text-slate-600">Enter the email address that should receive administrator access. Resetting access signs out the current administrator and replaces their password. All company records, transactions, settings, and history remain in place.</p>
+          <FormField label="New administrator email">
+            <TextInput type="email" required value={resetEmail} onChange={(event) => setResetEmail(event.target.value)} />
+          </FormField>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => setResetConfirm(false)}>Cancel</Button>
+            <Button type="submit" variant="primary" disabled={resetAdmin.isPending}>{resetAdmin.isPending ? 'Resetting...' : 'Reset Access'}</Button>
+          </div>
+        </form>
+      </Modal>
 
       <ConfirmDialog
         isOpen={Boolean(disableConfirm)}
@@ -1414,7 +1424,7 @@ export function TenantDetailPage() {
               </p>
             )}
             <p className="text-sm text-slate-600">
-              The company was created with all default roles. Give these details to its administrator. The password is shown
+              Give these sign-in details to the company administrator. The password is shown
               <strong> only once</strong>; ask the administrator to change it after the first sign-in (Security page).
             </p>
             <dl className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">

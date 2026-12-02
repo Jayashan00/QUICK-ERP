@@ -44,6 +44,9 @@ assert.throws(
 );
 const before = inventoryStore.balances().find(b => b.branchId === scope.branchId && b.productId === product.id)!.quantityOnHand;
 const sale = await posService.checkout(scope, branches, 'qa-cashier', 'QA', { customerId: 'cust-001', discount: 1, couponCode: 'SAVE10', giftCardCode: 'GIFT100', giftAmount: 5, loyaltyAmount: 2, lines: [{ productId: product.id, quantity: 1 }], payments: [{ method: 'cash', amount: quote.total }] }, warehouse, location);
+assert.equal(sale.tenantId, scope.tenantId);
+assert.equal(sale.branchId, scope.branchId);
+assert.deepEqual(sale.scope, scope);
 assert.equal(sale.total, quote.total);
 assert.equal(sale.lines[0].taxCode, 'VAT18');
 assert.equal(sale.lines[0].taxPercent, 18);
@@ -55,6 +58,8 @@ assert.equal(posService.giftBalance(scope.tenantId, 'GIFT100'), 95);
 assert.equal(posService.loyaltyBalance(scope.tenantId, 'cust-001'), 23);
 assert.equal(posService.sales(west).length, 0);
 const refund = posService.refund(scope, branches, sale.id, product.id, 1, 'Unwanted item', 'cash', 'manager', 'Manager');
+assert.equal(refund.tenantId, scope.tenantId);
+assert.equal(refund.branchId, scope.branchId);
 assert(refund.amount > 0);
 assert.equal(posSalesHandoff.returns(scope)[0].refundId, refund.id);
 assert.equal(inventoryStore.balances().find(b => b.branchId === scope.branchId && b.productId === product.id)!.quantityOnHand, before);

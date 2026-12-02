@@ -81,7 +81,76 @@ public final class AiAssistantService {
             List<AiModels.HistoryMessage> history = conversations.history(conversationId, scope);
             String answer;
             com.fasterxml.jackson.databind.JsonNode data = NullNode.instance;
-            if (toolOrchestrator != null) {
+            String normalized = question.toLowerCase(java.util.Locale.ROOT);
+            boolean outOfStock = normalized.matches(".*\\b(out[ -]of[ -]stocks?|zero stock|no stock)\\b.*");
+            boolean lowStock = new AiIntentResolver().resolve(question) == Intent.LOW_STOCK;
+            boolean definitionQuestion = normalized.matches("^\\s*(what (is|does)|how (does|do)|why|explain|define)\\b.*");
+            String stockProduct = requestedStockProduct(question);
+            String companyProfileField = new AiIntentResolver().currentCompanyProfileField(question);
+            boolean profitDefinition = normalized.matches("^(?:what is|explain|define)\\s+(?:a\\s+)?(?:profit|net income|net earnings)(?:\\s+mean)?[?.!]*$");
+            if (toolOrchestrator != null && !"platform".equals(scope.tenantId())
+                    && new AiIntentResolver().isUnfilteredProfitQuestion(question) && !profitDefinition) {
+                operation = "get_profit_loss";
+                data = gateway.executeStructured(operation, null, scope);
+                String currency = data.path("currency").asText("LKR");
+                String profit = data.path("profit").decimalValue().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString();
+                String revenue = data.path("revenue").decimalValue().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString();
+                String expenses = data.path("expenses").decimalValue().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString();
+                answer = "Posted profit / loss across your permitted branches for all dates is " + currency + " " + profit
+                        + " (revenue " + currency + " " + revenue + " minus costs and expenses " + currency + " " + expenses + ").";
+            } else if (toolOrchestrator != null && !"platform".equals(scope.tenantId())
+                    && new AiIntentResolver().isCurrentRoleQuestion(question)) {
+                operation = "get_current_role";
+                data = gateway.executeStructured(operation, null, scope);
+                String roleName = data.path("data").path(0).path("name").asText("");
+                boolean singlish = normalized.matches(".*\\b(mage|ape|oyage|mokakda|mokkda|mokkd)\\b.*");
+                answer = roleName.isBlank() ? "I could not verify your assigned role."
+                        : singlish ? "Oyage role eka " + roleName + "." : "Your assigned role is " + roleName + ".";
+            } else if (toolOrchestrator != null && !"platform".equals(scope.tenantId())
+                    && new AiIntentResolver().isCurrentCompanyNameQuestion(question)) {
+                operation = "get_current_company";
+                data = gateway.executeStructured(operation, null, scope);
+                String name = data.path("data").path(0).path("name").asText("");
+                boolean singlish = normalized.matches(".*\\b(ape|mage|oyage|mokakda|mokkda|mokkd)\\b.*");
+                answer = name.isBlank() ? "I could not verify your company name from the tenant record."
+                        : singlish ? "Ape company name eka " + name + "." : "Your company name is " + name + ".";
+            } else if (toolOrchestrator != null && !"platform".equals(scope.tenantId()) && companyProfileField != null) {
+                operation = "get_current_company_profile";
+                data = gateway.executeStructured(operation, null, scope);
+                String value = data.path("data").path(0).path(companyProfileField).asText("");
+                String label = companyProfileField.equals("postalCode") ? "postal code"
+                        : companyProfileField.equals("registrationNumber") ? "registration number"
+                        : companyProfileField.equals("taxNumber") ? "tax number"
+                        : companyProfileField.equals("legalName") ? "legal name" : companyProfileField;
+                boolean singlish = normalized.matches(".*\\b(ape|mage|oyage|mokakda|mokkda|mokkd)\\b.*");
+                answer = value.isBlank() ? "I could not verify the company " + label + " in the saved Company Profile."
+                        : singlish ? "Ape company eke " + label + " eka " + value + "."
+                        : "Your company's " + label + " is " + value + ".";
+            } else if (toolOrchestrator != null && (outOfStock || lowStock) && !definitionQuestion) {
+                operation = outOfStock ? "get_out_of_stock_products" : "get_low_stock_products";
+                data = gateway.executeStructured(operation, null, scope);
+                long count = data.path("count").asLong();
+                String label = outOfStock ? "out of stock" : "low or out of stock";
+                answer = count == 0 ? "No tracked products are " + label + " in your permitted branch."
+                        : count + " tracked product" + (count == 1 ? " is" : "s are")
+                        + " " + label + " in your permitted branch."
+                        + (data.path("truncated").asBoolean() ? " Showing the first " + data.path("returnedCount").asInt() + "." : "");
+            } else if (toolOrchestrator != null && stockProduct != null) {
+                operation = "get_product_stock";
+                data = gateway.executeStructured(operation,
+                        com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode().put("search", stockProduct), scope);
+                long count = data.path("count").asLong();
+                if (count == 0) answer = "No permitted product matches \"" + stockProduct + "\".";
+                else if (count > 1) answer = "Found " + count + " matching products. Their current branch stock is shown below."
+                        + (data.path("truncated").asBoolean() ? " Showing the first " + data.path("returnedCount").asInt() + "." : "");
+                else {
+                    var item = data.path("data").get(0);
+                    answer = !item.path("trackInventory").asBoolean()
+                            ? item.path("name").asText() + " is not inventory-tracked."
+                            : item.path("name").asText() + " has " + item.path("quantityAvailable").asText()
+                            + " available in your permitted branch.";
+                }
+            } else if (toolOrchestrator != null) {
                 var result = toolOrchestrator.answer(question, history, scope, bearer, principal, requestId);
                 operation = result.operation(); answer = result.text(); data = result.data();
                 inputTokens = result.inputTokens(); outputTokens = result.outputTokens(); toolCalls = result.calls();
@@ -152,4 +221,22 @@ public final class AiAssistantService {
         return conversations.detail(id, access.resolve(principal, currentBranchId, Intent.UNSUPPORTED), limit, beforeId);
     }
     private static long elapsed(long started) { return (System.nanoTime() - started) / 1_000_000; }
+
+    private static String requestedStockProduct(String question) {
+        String text = question.toLowerCase(java.util.Locale.ROOT).trim().replaceAll("[?!.]+$", "").trim();
+        String[] patterns = {
+                "^how (?:many|much) (.+?) (?:are )?in (?:the )?stock$",
+                "^how (?:many|much) (?:units? of )?(.+?) (?:do we have|are available)(?: in stock)?$",
+                "^(?:what is|what's|show me|tell me) (?:the )?(?:available )?stock (?:of|for) (.+)$",
+                "^stock (?:of|for) (.+)$"
+        };
+        for (String pattern : patterns) {
+            var match = java.util.regex.Pattern.compile(pattern).matcher(text);
+            if (!match.matches()) continue;
+            String term = match.group(1).replaceFirst("^(?:units? of|products? of|items? of) ", "")
+                    .replaceFirst(" (?:units?|products?|items?)$", "").trim();
+            if (!term.isBlank() && term.length() <= 100) return term;
+        }
+        return null;
+    }
 }

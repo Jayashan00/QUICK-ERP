@@ -1,7 +1,7 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowLeft, Edit, Eye, Plus, Power, Save, Trash2 } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Edit, FileText, MapPin, Plus, Power, Save, Trash2, Warehouse } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { PERMISSIONS } from "@/core/permissions";
 import { useBranch } from "@/core/branch/branch-context";
@@ -9,6 +9,7 @@ import { usePermissions } from "@/core/permissions/permission-context";
 import { useUserOptions } from "@/features/settings/users/hooks/useUserOptions";
 import { Button } from "@/shared/components/common/Button";
 import { Card } from "@/shared/components/common/Card";
+import { Modal } from "@/shared/components/common/Modal";
 import { StatusBadge } from "@/shared/components/common/StatusBadge";
 import type { DropdownItem } from "@/shared/components/common/Dropdown";
 import { ConfirmDialog } from "@/shared/components/feedback/ConfirmDialog";
@@ -42,6 +43,8 @@ export function WarehouseListPage() {
   const { branches } = useBranch();
   const data = useWarehouseList();
   const mutations = useWarehouseMutations();
+  const [editingWarehouse, setEditingWarehouse] = useState<WarehouseListItem | null>(null);
+  const [isFormOpen, setIsFormOpen] = useState(false);
   const [confirm, setConfirm] = useState<{
     item: WarehouseListItem;
     action: "delete" | "toggle";
@@ -51,16 +54,23 @@ export function WarehouseListPage() {
       key: "code",
       header: "Code",
       render: (row) => (
-        <span className="font-mono text-xs font-semibold">{row.code}</span>
+        <span className="inline-flex whitespace-nowrap rounded-lg bg-purple-50 px-2.5 py-1 font-mono text-xs font-semibold text-[#6d28d9]">
+          {row.code}
+        </span>
       ),
     },
     {
       key: "name",
       header: "Warehouse",
       render: (row) => (
-        <div>
-          <div className="font-semibold text-slate-900">{row.name}</div>
-          <div className="text-xs text-slate-500">{row.address}</div>
+        <div className="flex items-center gap-3">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#7c3aed] text-xs font-bold text-white shadow-2xs">
+            {row.name.charAt(0).toUpperCase()}
+          </span>
+          <div>
+            <div className="font-semibold text-slate-900">{row.name}</div>
+            <div className="text-xs text-slate-500">{row.address}</div>
+          </div>
         </div>
       ),
     },
@@ -81,19 +91,16 @@ export function WarehouseListPage() {
     },
   ];
   const actions = (row: WarehouseListItem): DropdownItem[] => [
-    {
-      key: "view",
-      label: "View details",
-      icon: <Eye size={14} />,
-      onClick: () => navigate(`/inventory/warehouses/${row.id}`),
-    },
     ...(hasPermission(PERMISSIONS.INVENTORY.MANAGE_WAREHOUSES)
       ? [
           {
             key: "edit",
             label: "Edit",
             icon: <Edit size={14} />,
-            onClick: () => navigate(`/inventory/warehouses/${row.id}/edit`),
+            onClick: () => {
+              setEditingWarehouse(row);
+              setIsFormOpen(true);
+            },
           },
           {
             key: "toggle",
@@ -135,6 +142,9 @@ export function WarehouseListPage() {
       );
     }
   };
+  const activeCount = data.warehouses.filter((w) => w.isActive).length;
+  const totalLocations = data.warehouses.reduce((sum, w) => sum + w.locationCount, 0);
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -143,14 +153,60 @@ export function WarehouseListPage() {
         actions={
           hasPermission(PERMISSIONS.INVENTORY.MANAGE_WAREHOUSES) ? (
             <Button
+              variant="primary"
+              className="rounded-xl bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white shadow-md shadow-purple-500/20 hover:from-[#7c3aed] hover:to-[#5b21b6]"
               leftIcon={<Plus size={16} />}
-              onClick={() => navigate("/inventory/warehouses/new")}
+              onClick={() => {
+                setEditingWarehouse(null);
+                setIsFormOpen(true);
+              }}
             >
               Add Warehouse
             </Button>
           ) : undefined
         }
       />
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#6d28d9] text-white shadow-sm">
+            <Warehouse size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+              Total Warehouses
+            </span>
+            <p className="mt-1 text-2xl font-bold text-slate-900">{data.total}</p>
+            <p className="mt-1 text-xs text-slate-500">Registered facilities</p>
+          </div>
+        </div>
+
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#00b85c] text-white shadow-sm">
+            <CheckCircle2 size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+              Active
+            </span>
+            <p className="mt-1 text-2xl font-bold text-slate-900">{activeCount}</p>
+            <p className="mt-1 text-xs text-slate-500">Operational on page</p>
+          </div>
+        </div>
+
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#2563eb] text-white shadow-sm">
+            <MapPin size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+              Total Locations
+            </span>
+            <p className="mt-1 text-2xl font-bold text-slate-900">{totalLocations}</p>
+            <p className="mt-1 text-xs text-slate-500">Storage bins &amp; zones</p>
+          </div>
+        </div>
+      </div>
       {data.error ? (
         <ErrorState message={data.error} onRetry={() => void data.refetch()} />
       ) : (
@@ -246,7 +302,195 @@ export function WarehouseListPage() {
         onConfirm={() => void execute()}
         onCancel={() => setConfirm(null)}
       />
+      <WarehouseFormModal
+        isOpen={isFormOpen}
+        onClose={() => {
+          setIsFormOpen(false);
+          setEditingWarehouse(null);
+        }}
+        initial={editingWarehouse ?? undefined}
+      />
     </div>
+  );
+}
+
+function WarehouseFormModal({
+  isOpen,
+  onClose,
+  initial,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  initial?: WarehouseListItem;
+}) {
+  const { branches } = useBranch();
+  const users = useUserOptions({ includeInactive: true });
+  const mutations = useWarehouseMutations();
+  const {
+    register,
+    control,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm<WarehouseFormValues>({
+    resolver: zodResolver(warehouseSchema),
+    values: {
+      name: initial?.name ?? "",
+      code: initial?.code ?? "",
+      branchId: initial?.branchId ?? "",
+      address: initial?.address ?? "",
+      managerId: initial?.managerId ?? "",
+      description: initial?.description ?? "",
+      type: initial?.type ?? "warehouse",
+      isDefault: initial?.isDefault ?? false,
+      isActive: initial?.isActive ?? true,
+    },
+  });
+
+  const submit = async (values: WarehouseFormValues) => {
+    try {
+      if (initial) {
+        await mutations.update(initial.id, values);
+      } else {
+        await mutations.create(values);
+      }
+      appToast.success(`Warehouse ${initial ? "updated" : "created"}.`);
+      reset();
+      onClose();
+    } catch (error) {
+      appToast.error(
+        error instanceof Error ? error.message : "Unable to save warehouse.",
+      );
+    }
+  };
+
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={mutations.isSaving ? () => undefined : onClose}
+      title={initial ? `Edit Warehouse: ${initial.name}` : "New Warehouse"}
+      maxWidth="760px"
+      footer={
+        <div className="flex w-full flex-wrap justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={onClose} disabled={mutations.isSaving}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            form="warehouse-modal-form"
+            variant="primary"
+            className="bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white shadow-sm hover:from-[#7c3aed] hover:to-[#5b21b6]"
+            isLoading={mutations.isSaving}
+          >
+            {initial ? "Save Changes" : "Create Warehouse"}
+          </Button>
+        </div>
+      }
+    >
+      <form id="warehouse-modal-form" className="space-y-5" onSubmit={handleSubmit(submit)}>
+        <section className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 sm:p-5">
+          <div className="mb-4 flex items-center gap-2.5">
+            <span className="flex size-8 items-center justify-center rounded-xl bg-purple-100 text-[#6d28d9]">
+              <Warehouse size={16} aria-hidden="true" />
+            </span>
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">Warehouse Details</h3>
+              <p className="text-xs text-slate-500">
+                Assign the warehouse to a tenant branch and operational manager.
+              </p>
+            </div>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormField label="Warehouse Name" required error={errors.name?.message}>
+              <TextInput placeholder="e.g. Main Stockroom" {...register("name")} />
+            </FormField>
+            <FormField label="Warehouse Code" error={errors.code?.message}>
+              <TextInput
+                {...register("code")}
+                placeholder="Generated automatically"
+                readOnly
+                disabled={!initial}
+              />
+            </FormField>
+            <FormField label="Branch" required error={errors.branchId?.message}>
+              <Select
+                {...register("branchId")}
+                options={[
+                  { value: "", label: "Select branch" },
+                  ...branches.map((item) => ({
+                    value: item.id,
+                    label: item.name,
+                  })),
+                ]}
+              />
+            </FormField>
+            <FormField label="Manager" error={errors.managerId?.message}>
+              <Select
+                {...register("managerId")}
+                options={[
+                  { value: "", label: "Unassigned" },
+                  ...users.users.map((item) => ({
+                    value: item.id,
+                    label: item.name,
+                  })),
+                ]}
+              />
+            </FormField>
+            <FormField label="Warehouse Type">
+              <Select
+                {...register("type")}
+                options={[
+                  { value: "warehouse", label: "Warehouse" },
+                  { value: "store", label: "Store" },
+                  { value: "transit", label: "Transit" },
+                ]}
+              />
+            </FormField>
+            <FormField label="Address / Location" required error={errors.address?.message}>
+              <TextInput placeholder="e.g. 123 Main Street" {...register("address")} />
+            </FormField>
+            <Controller
+              name="isDefault"
+              control={control}
+              render={({ field }) => (
+                <Switch
+                  label="Default warehouse for branch"
+                  checked={field.value}
+                  onChange={(event) => field.onChange(event.target.checked)}
+                />
+              )}
+            />
+            <Controller
+              name="isActive"
+              control={control}
+              render={({ field }) => (
+                <Switch
+                  label="Active"
+                  checked={field.value}
+                  onChange={(event) => field.onChange(event.target.checked)}
+                />
+              )}
+            />
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 sm:p-5">
+          <div className="mb-3 flex items-center gap-2.5">
+            <span className="flex size-8 items-center justify-center rounded-xl bg-purple-100 text-[#6d28d9]">
+              <FileText size={16} aria-hidden="true" />
+            </span>
+            <h3 className="text-sm font-semibold text-slate-900">Description</h3>
+          </div>
+          <FormField label="Notes & Description" error={errors.description?.message}>
+            <Textarea
+              rows={3}
+              placeholder="Optional operational details for this facility..."
+              {...register("description")}
+            />
+          </FormField>
+        </section>
+      </form>
+    </Modal>
   );
 }
 
@@ -430,6 +674,7 @@ export function WarehouseDetailPage() {
   const { hasPermission } = usePermissions();
   const detail = useWarehouse(id);
   const mutations = useWarehouseMutations();
+  const [isEditOpen, setIsEditOpen] = useState(false);
   const [confirm, setConfirm] = useState<"delete" | "toggle" | null>(null);
   if (detail.isLoading) return <LoadingSpinner />;
   if (!detail.data || detail.error)
@@ -463,17 +708,16 @@ export function WarehouseDetailPage() {
       </Button>
       <PageHeader
         title={item.name}
-        description={`${item.code} · ${item.branchName}`}
+        description={`${item.code} Ã‚Â· ${item.branchName}`}
         actions={
           <div className="flex gap-2">
             {hasPermission(PERMISSIONS.INVENTORY.MANAGE_WAREHOUSES) && (
               <>
                 <Button
-                  variant="secondary"
+                  variant="primary"
+                  className="rounded-xl bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white shadow-sm hover:from-[#7c3aed] hover:to-[#5b21b6]"
                   leftIcon={<Edit size={16} />}
-                  onClick={() =>
-                    navigate(`/inventory/warehouses/${item.id}/edit`)
-                  }
+                  onClick={() => setIsEditOpen(true)}
                 >
                   Edit
                 </Button>
@@ -499,7 +743,7 @@ export function WarehouseDetailPage() {
           </div>
         }
       />
-      <Card>
+      <Card className="glass-card rounded-2xl p-6">
         <dl className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           <div>
             <dt className="text-xs text-slate-500">Status</dt>
@@ -550,6 +794,11 @@ export function WarehouseDetailPage() {
         isLoading={mutations.isSaving || mutations.isDeleting}
         onConfirm={() => void execute()}
         onCancel={() => setConfirm(null)}
+      />
+      <WarehouseFormModal
+        isOpen={isEditOpen}
+        onClose={() => setIsEditOpen(false)}
+        initial={item}
       />
     </div>
   );

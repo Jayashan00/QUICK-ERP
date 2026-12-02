@@ -4,6 +4,8 @@ import { registerList } from '@/core/persistence/stateRegistry';
 import { tenantEntitlementService } from '@/core/tenant/tenantEntitlements';
 import { roleService } from '@/core/permissions/roleService';
 import { branchService } from '@/core/branch/branchService';
+import { departmentService } from '@/features/settings/organization/services/departmentService';
+import { designationService } from '@/features/settings/organization/services/designationService';
 import { toUniqueUrlSlug } from '@/shared/utils/slug';
 import { apiClient } from '@/core/api';
 import { isBackendEnabled } from '@/core/persistence/backendSession';
@@ -89,6 +91,14 @@ function temporaryPassword(): string {
 
 const cloneUser = (user: User): User => ({ ...user, branchIds: [...user.branchIds], allowedBranchIds: [...user.allowedBranchIds] });
 
+async function withEffectiveBranches(tenantId: string, users: User[]): Promise<User[]> {
+  if (!users.some((user) => user.roleId === 'role-001')) return users.map(cloneUser);
+  const branchIds = (await branchService.getAllBranches(tenantId)).map((branch) => branch.id);
+  return users.map((user) => user.roleId === 'role-001'
+    ? { ...cloneUser(user), branchIds: [...branchIds], allowedBranchIds: [...branchIds] }
+    : cloneUser(user));
+}
+
 function splitName(name: string): { firstName: string; lastName: string } {
   const [firstName = '', ...remaining] = name.trim().split(/\s+/);
   return { firstName, lastName: remaining.join(' ') };
@@ -124,6 +134,19 @@ async function validateAccessAssignment(tenantId: string, roleId: string, branch
   return role;
 }
 
+async function resolveOrganizationAssignment(tenantId: string, departmentId?: string, designationId?: string) {
+  if (!departmentId && !designationId) return { departmentId: undefined, department: undefined, designationId: undefined, designation: undefined };
+  if (!departmentId || !designationId) throw new Error('Select both a department and its designation.');
+  const [department, designation] = await Promise.all([
+    departmentService.getDepartmentById(tenantId, departmentId),
+    designationService.getDesignationById(tenantId, designationId),
+  ]);
+  if (!department || !designation || designation.departmentId !== department.id) {
+    throw new Error('Choose a valid department and its designation for this company.');
+  }
+  return { departmentId: department.id, department: department.name, designationId: designation.id, designation: designation.name };
+}
+
 export const userService = {
   async getUserCount(tenantId: string): Promise<number> {
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -142,25 +165,29 @@ export const userService = {
     }
     if (params.status && params.status !== 'all') filtered = filtered.filter((user) => user.status === params.status);
     if (params.roleId && params.roleId !== 'all') filtered = filtered.filter((user) => user.roleId === params.roleId);
-    if (params.branchId && params.branchId !== 'all') filtered = filtered.filter((user) => user.branchIds.includes(params.branchId!));
+    if (params.branchId && params.branchId !== 'all') {
+      const tenantBranchIds = new Set((await branchService.getAllBranches(tenantId)).map((branch) => branch.id));
+      filtered = tenantBranchIds.has(params.branchId)
+        ? filtered.filter((user) => user.roleId === 'role-001' || user.branchIds.includes(params.branchId!))
+        : [];
+    }
     if (params.departmentId && params.departmentId !== 'all') filtered = filtered.filter((user) => user.departmentId === params.departmentId);
     const page = params.page ?? 1;
     const pageSize = params.pageSize ?? 10;
     const total = filtered.length;
-    return { data: filtered.slice((page - 1) * pageSize, page * pageSize).map(cloneUser), total, page, pageSize };
+    return { data: await withEffectiveBranches(tenantId, filtered.slice((page - 1) * pageSize, page * pageSize)), total, page, pageSize };
   },
 
   async getUserById(tenantId: string, id: string): Promise<User | null> {
     await new Promise((resolve) => setTimeout(resolve, 150));
     const user = usersStore.find((item) => item.tenantId === tenantId && item.id === id && !item.isSuperAdmin);
-    return user ? cloneUser(user) : null;
+    return user ? (await withEffectiveBranches(tenantId, [user]))[0] : null;
   },
 
   async getUserOptions(tenantId: string) {
     await new Promise((resolve) => setTimeout(resolve, 120));
-    return usersStore
-      .filter((user) => user.tenantId === tenantId && !user.isSuperAdmin)
-      .map((user) => ({ id: user.id, name: user.name, roleName: user.roleName, jobTitle: user.jobTitle, departmentId: user.departmentId, departmentName: user.department, branchIds: [...user.branchIds], isActive: user.status === 'active' }));
+    return (await withEffectiveBranches(tenantId, usersStore.filter((user) => user.tenantId === tenantId && !user.isSuperAdmin)))
+      .map((user) => ({ id: user.id, name: user.name, roleId: user.roleId, roleName: user.roleName, jobTitle: user.jobTitle, departmentId: user.departmentId, departmentName: user.department, branchIds: [...user.branchIds], isActive: user.status === 'active' }));
   },
 
   async createUser(tenantId: string, data: CreateUserInput): Promise<User> {
@@ -172,7 +199,9 @@ export const userService = {
 
   async prepareNewUser(tenantId: string, data: CreateUserInput): Promise<User> {
     await new Promise((resolve) => setTimeout(resolve, 250));
-    const role = await validateAccessAssignment(tenantId, data.roleId, data.branchIds, data.defaultBranchId);
+    const branchIds = data.roleId === 'role-001' ? (await branchService.getAllBranches(tenantId)).map((branch) => branch.id) : data.branchIds;
+    const role = await validateAccessAssignment(tenantId, data.roleId, branchIds, data.defaultBranchId);
+    const assignment = await resolveOrganizationAssignment(tenantId, data.departmentId, data.designationId);
     const entitlements = tenantEntitlementService.get(tenantId);
     const currentUsers = usersStore.filter((user) => user.tenantId === tenantId && !user.isSuperAdmin).length;
 
@@ -185,7 +214,7 @@ export const userService = {
     const now = new Date().toISOString();
     const name = splitName(data.name);
     const slug = toUniqueUrlSlug(data.name, usersStore.filter((candidate) => candidate.tenantId === tenantId).map((candidate) => candidate.slug));
-    const user: User = { ...data, ...name, slug, roleName: role.name, id: `usr-${crypto.randomUUID().slice(0, 8)}`, tenantId, branchIds: [...data.branchIds], allowedBranchIds: [...data.branchIds], createdAt: now, updatedAt: now };
+    const user: User = { ...data, ...assignment, ...name, slug, roleName: role.name, id: `usr-${crypto.randomUUID().slice(0, 8)}`, tenantId, branchIds: [...branchIds], allowedBranchIds: [...branchIds], createdAt: now, updatedAt: now };
     return user;
   },
 
@@ -223,10 +252,15 @@ export const userService = {
       }
     }
     const name = data.name ? splitName(data.name) : { firstName: existing.firstName, lastName: existing.lastName };
-    const branchIds = data.branchIds ? [...data.branchIds] : existing.branchIds;
+    const branchIds = (data.roleId ?? existing.roleId) === 'role-001'
+      ? (await branchService.getAllBranches(tenantId)).map((branch) => branch.id)
+      : data.branchIds ? [...data.branchIds] : existing.branchIds;
     const candidate: User = { ...existing, ...data, ...name, slug: existing.slug, tenantId, branchIds, allowedBranchIds: [...branchIds], updatedAt: new Date().toISOString() };
     const role = await validateAccessAssignment(tenantId, candidate.roleId, candidate.branchIds, candidate.defaultBranchId);
-    const updated: User = { ...candidate, roleName: role.name };
+    const assignment = data.departmentId !== undefined || data.designationId !== undefined
+      ? await resolveOrganizationAssignment(tenantId, candidate.departmentId, candidate.designationId)
+      : { departmentId: existing.departmentId, department: existing.department, designationId: existing.designationId, designation: existing.designation };
+    const updated: User = { ...candidate, ...assignment, roleName: role.name };
     usersStore[index] = updated;
     synchronizeUserUsage(usersStore);
     return cloneUser(updated);

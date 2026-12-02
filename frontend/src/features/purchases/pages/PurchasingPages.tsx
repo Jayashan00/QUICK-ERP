@@ -2,7 +2,11 @@ import { formatDate, formatDateTime } from '@/shared/utils/formatters';
 import { ModuleDashboardPage } from "@/features/dashboard/components/ModuleDashboard";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
+  CheckCircle2,
+  Clock,
+  DollarSign,
   Download,
+  FileText,
   Plus,
 } from "lucide-react";
 import type { UseQueryResult } from "@tanstack/react-query";
@@ -356,7 +360,7 @@ function PurchasingListPage<T extends ListDocument>(props: ListPageProps<T>) {
       render: (row) => (
         <button
           type="button"
-          className="font-mono text-xs font-semibold text-blue-700 hover:underline focus-visible:ring-2 focus-visible:ring-blue-500"
+          className="inline-flex whitespace-nowrap rounded-lg bg-purple-50 px-2.5 py-1 font-mono text-xs font-semibold text-[#6d28d9] transition-colors hover:bg-purple-100 focus-visible:ring-2 focus-visible:ring-[#6d28d9]"
           onClick={() => setDetail(row)}
         >
           {row.referenceNumber}
@@ -369,41 +373,53 @@ function PurchasingListPage<T extends ListDocument>(props: ListPageProps<T>) {
       render: (row) => <StatusBadge status={row.status} />,
     },
     {
-      key: "branchId",
-      header: "Branch",
-      render: (row) =>
-        branches.find((branch) => branch.id === row.branchId)?.name ??
-        row.branchId,
-    },
-    {
       key: "supplierId",
       header: "Supplier",
       render: (row) => {
-        const ids = row.supplierIds && row.supplierIds.length > 0
-          ? row.supplierIds
-          : row.supplierId
-            ? [row.supplierId]
-            : [];
+        const branchName =
+          branches.find((branch) => branch.id === row.branchId)?.name ?? row.branchId;
+        const ids =
+          row.supplierIds && row.supplierIds.length > 0
+            ? row.supplierIds
+            : row.supplierId
+              ? [row.supplierId]
+              : [];
+        let supplierDisplay = "—";
         if (ids.length > 0) {
           const names = ids
             .map((id) => suppliers.data?.find((supplier) => supplier.id === id)?.name ?? id)
             .filter(Boolean);
-          if (names.length > 0) return names.join(", ");
-        }
-        if (row.invitations && row.invitations.length > 0) {
+          if (names.length > 0) supplierDisplay = names.join(", ");
+        } else if (row.invitations && row.invitations.length > 0) {
           const names = row.invitations
-            .map((inv) => inv.supplierName || (suppliers.data?.find((s) => s.id === inv.supplierId)?.name ?? inv.supplierId))
+            .map(
+              (inv) =>
+                inv.supplierName ||
+                (suppliers.data?.find((s) => s.id === inv.supplierId)?.name ?? inv.supplierId),
+            )
             .filter(Boolean);
-          if (names.length > 0) return names.join(", ");
+          if (names.length > 0) supplierDisplay = names.join(", ");
         }
-        return "—";
+        return (
+          <div className="flex items-center gap-2.5">
+            {supplierDisplay !== "—" && (
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#7c3aed] text-xs font-bold text-white shadow-2xs">
+                {supplierDisplay.charAt(0).toUpperCase()}
+              </span>
+            )}
+            <div className="min-w-0">
+              <div className="truncate font-semibold text-slate-900">{supplierDisplay}</div>
+              <div className="truncate text-xs text-slate-500">{branchName}</div>
+            </div>
+          </div>
+        );
       },
     },
     {
       key: "items",
       header: "Items",
       align: "right",
-      render: (row) => row.items.length,
+      render: (row) => <span className="font-medium text-slate-700">{row.items.length}</span>,
     },
     ...(props.amount
       ? [
@@ -413,7 +429,11 @@ function PurchasingListPage<T extends ListDocument>(props: ListPageProps<T>) {
             align: "right" as const,
             render: (row: T) => {
               const amount = props.amount?.(row);
-              return amount === undefined ? "—" : currency.formatMoney(amount);
+              return (
+                <span className="whitespace-nowrap font-semibold text-slate-900">
+                  {amount === undefined ? "—" : currency.formatMoney(amount)}
+                </span>
+              );
             },
           } satisfies Column<T>,
         ]
@@ -421,7 +441,9 @@ function PurchasingListPage<T extends ListDocument>(props: ListPageProps<T>) {
     {
       key: "createdAt",
       header: "Created",
-      render: (row) => formatDate(row.createdAt),
+      render: (row) => (
+        <span className="whitespace-nowrap text-slate-600">{formatDate(row.createdAt)}</span>
+      ),
     },
     ...(props.actions
       ? [
@@ -448,16 +470,28 @@ function PurchasingListPage<T extends ListDocument>(props: ListPageProps<T>) {
         />
       </PageContainer>
     );
+  const totalRecords = props.query.data?.total ?? rows.length;
+  const approvedCount = rows.filter((r) =>
+    ["approved", "active", "paid", "completed", "converted", "received", "posted"].includes(r.status),
+  ).length;
+  const pendingCount = rows.filter((r) =>
+    ["draft", "pending", "pending_approval", "sent", "submitted"].includes(r.status),
+  ).length;
+  const pageAmountTotal = props.amount
+    ? rows.reduce((sum, r) => sum + (props.amount?.(r) ?? 0), 0)
+    : rows.reduce((sum, r) => sum + r.items.length, 0);
+
   return (
     <PageContainer>
       <PageHeader
         title={props.title}
         description={props.description}
         actions={
-          <>
+          <div className="flex flex-wrap items-center gap-2">
             {canExport && (
               <Button
                 variant="secondary"
+                className="rounded-xl border-white/80 bg-white/80 shadow-xs backdrop-blur-md hover:bg-white"
                 leftIcon={<Download size={16} />}
                 onClick={() => void exportRows()}
               >
@@ -465,13 +499,74 @@ function PurchasingListPage<T extends ListDocument>(props: ListPageProps<T>) {
               </Button>
             )}
             {props.canCreate && (
-              <Button leftIcon={<Plus size={16} />} onClick={props.onCreate}>
+              <Button
+                variant="primary"
+                className="rounded-xl bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white shadow-md shadow-purple-500/20 hover:from-[#7c3aed] hover:to-[#5b21b6]"
+                leftIcon={<Plus size={16} />}
+                onClick={props.onCreate}
+              >
                 {props.createLabel}
               </Button>
             )}
-          </>
+          </div>
         }
       />
+
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#6d28d9] text-white shadow-sm">
+            <FileText size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+              Total Records
+            </span>
+            <p className="mt-1 text-2xl font-bold text-slate-900">{totalRecords}</p>
+            <p className="mt-1 text-xs text-slate-500">Matching current filters</p>
+          </div>
+        </div>
+
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#00b85c] text-white shadow-sm">
+            <CheckCircle2 size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+              Approved / Completed
+            </span>
+            <p className="mt-1 text-2xl font-bold text-slate-900">{approvedCount}</p>
+            <p className="mt-1 text-xs text-slate-500">On current page</p>
+          </div>
+        </div>
+
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#f97316] text-white shadow-sm">
+            <Clock size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+              Draft / Pending
+            </span>
+            <p className="mt-1 text-2xl font-bold text-slate-900">{pendingCount}</p>
+            <p className="mt-1 text-xs text-slate-500">Awaiting action</p>
+          </div>
+        </div>
+
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#2563eb] text-white shadow-sm">
+            <DollarSign size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+              {props.amount ? "Page Value" : "Total Line Items"}
+            </span>
+            <p className="mt-1 truncate text-2xl font-bold text-slate-900">
+              {props.amount ? currency.formatMoney(pageAmountTotal) : pageAmountTotal}
+            </p>
+            <p className="mt-1 text-xs text-slate-500">Current page summary</p>
+          </div>
+        </div>
+      </div>
       <DataTable
         columns={columns}
         data={rows}

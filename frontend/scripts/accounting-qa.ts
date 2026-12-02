@@ -66,6 +66,7 @@ await assert.rejects(() => accountingService.addWithholding(scope, actor, { bran
 assert.equal(accountingService.postingDefaults(other.tenantId).length, 0);
 assert.throws(() => accountingService.savePostingDefault(scope, actor, { source: 'sales', debitAccountId: 'acct-1200', creditAccountId: 'acct-1200', note: '' }));
 assert.throws(() => accountingService.savePostingDefault(other, actor, { source: 'sales', debitAccountId: 'acct-1200', creditAccountId: 'acct-4000', note: '' }));
+assert.throws(() => accountingService.savePostingDefault(scope, actor, { source: 'sales', debitAccountId: 'acct-1300', creditAccountId: 'acct-4000', taxAccountId: 'acct-1200', note: '' }), /liability account/);
 accountingService.savePostingDefault(scope, actor, { source: 'sales', debitAccountId: 'acct-1300', creditAccountId: 'acct-4000', note: 'Draft only' });
 assert.equal(accountingService.postingDefaults(scope.tenantId)[0].source, 'sales');
 assert.ok(accountingService.mappingPreviews(scope).some((row) => row.source === 'Sales invoice' && row.debitAccount === 'acct-1300' && row.creditAccount === 'acct-4000'));
@@ -161,5 +162,12 @@ assert.throws(() => accountingService.saveOpeningBalance(scope, actor, { branchI
 accountingService.deleteOpeningBalance(scope, actor, createdOpening.id);
 assert.equal(accountingService.openingBalances(scope).some((row) => row.id === createdOpening.id), false);
 assert.ok(accountingService.audit(scope).some((row) => row.action === 'Opening balance deleted'));
+
+const otherReceivable = accountingService.saveAccount(other, actor, { code: 'TRADE', name: 'Other company receivables', type: 'asset', active: true });
+const otherRevenue = accountingService.saveAccount(other, actor, { code: 'INCOME', name: 'Other company revenue', type: 'revenue', active: true });
+accountingService.savePostingDefault(other, actor, { source: 'sales', debitAccountId: otherReceivable.id, creditAccountId: otherRevenue.id, note: '' });
+assert.deepEqual(accountingService.postingDefaults(other.tenantId)[0].debitAccountId, otherReceivable.id);
+assert.equal(accountingService.postingDefaults(scope.tenantId).find((row) => row.source === 'sales')?.debitAccountId, 'acct-1300');
+assert.throws(() => accountingService.savePostingDefault(other, actor, { source: 'sales', debitAccountId: 'acct-1300', creditAccountId: otherRevenue.id, note: '' }), /company accounts/);
 
 console.log('Accounting scope, permissions, journal transitions, ledger, settlement and reconciliation checks passed.');

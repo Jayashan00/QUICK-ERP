@@ -78,7 +78,7 @@ export function SupplierPurchaseHistory({ supplier }: SupplierPurchaseHistoryPro
 
   if (error && !isLoading) {
     return (
-      <Card>
+      <Card className="glass-card rounded-2xl p-6">
         <ErrorState title="Failed to Load Purchase History" message={error} />
       </Card>
     );
@@ -87,7 +87,7 @@ export function SupplierPurchaseHistory({ supplier }: SupplierPurchaseHistoryPro
   const totalValue = orders.reduce((sum, o) => sum + o.totalAmount, 0);
 
   return (
-    <Card>
+    <Card className="glass-card rounded-2xl p-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <div className="flex size-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">

@@ -3,6 +3,7 @@ import { userService } from '@/core/auth/userService';
 export interface UserOption {
   id: string;
   name: string;
+  roleId: string;
   roleName: string;
   jobTitle?: string;
   departmentId?: string;
