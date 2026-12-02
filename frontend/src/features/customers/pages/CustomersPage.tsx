@@ -3,7 +3,6 @@ import { customerService } from '../services/customerService';
 import { useState } from 'react';
 import { PageContainer } from '@/shared/components/layout/PageContainer';
 import { PageHeader } from '@/shared/components/layout/PageHeader';
-import { StatCard } from '@/shared/components/cards/StatCard';
 import { DataTable } from '@/shared/components/tables/DataTable';
 import { TableToolbar } from '@/shared/components/tables/TableToolbar';
 import { FilterPanel } from '@/shared/components/tables/FilterPanel';
@@ -18,7 +17,7 @@ import { CustomerFormModal } from '../components/CustomerFormModal';
 import type { CustomerFormValues } from '../schemas/customerSchema';
 import type { Customer } from '@/features/customers/types/customer';
 import type { Column } from '@/shared/components/tables/TableHeader';
-import { Users, UserCheck, UserPlus, UserX, Plus, Download } from 'lucide-react';
+import { Users, UserCheck, UserPlus, UserX, Plus, Download, TrendingUp } from 'lucide-react';
 import { controlBase } from '@/shared/components/forms/controlStyles';
 import { cn } from '@/shared/utils/cn';
 import { getErrorMessage } from '@/shared/utils/errors';
@@ -72,18 +71,24 @@ export function CustomersPage() {
     {
       key: 'code',
       header: 'Code',
-      width: '120px',
-      render: (row) => <span className="font-semibold text-slate-900">{row.code}</span>,
+      render: (row) => (
+        <span className="inline-flex whitespace-nowrap rounded-lg bg-purple-50 px-2.5 py-1 font-mono text-xs font-semibold text-[#6d28d9]">
+          {row.code}
+        </span>
+      ),
     },
     {
       key: 'name',
       header: 'Customer Name',
       sortable: true,
       render: (row) => (
-        <div>
-          <div className="font-semibold text-blue-600">{row.name}</div>
-          <div className="text-xs text-slate-500">
-            {row.email}
+        <div className="flex items-center gap-3">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#7c3aed] text-xs font-bold text-white shadow-2xs">
+            {row.name.charAt(0).toUpperCase()}
+          </span>
+          <div>
+            <div className="font-semibold text-slate-900">{row.name}</div>
+            <div className="text-xs text-slate-500">{row.email}</div>
           </div>
         </div>
       ),
@@ -91,9 +96,8 @@ export function CustomersPage() {
     {
       key: 'type',
       header: 'Type',
-      width: '120px',
       render: (row) => (
-        <span className="text-xs capitalize text-slate-600">
+        <span className="inline-flex rounded-lg bg-slate-100 px-2.5 py-0.5 text-xs font-medium capitalize text-slate-700">
           {row.type}
         </span>
       ),
@@ -101,21 +105,19 @@ export function CustomersPage() {
     {
       key: 'phone',
       header: 'Phone',
-      render: (row) => <span>{row.phone}</span>,
+      render: (row) => <span className="text-slate-700">{row.phone || '—'}</span>,
     },
     {
       key: 'city',
       header: 'Location',
-      render: (row) => (
-        <span>
-          {row.billingAddress.city}, {row.billingAddress.country}
-        </span>
-      ),
+      render: (row) => {
+        const location = [row.billingAddress.city, row.billingAddress.country].filter(Boolean).join(', ');
+        return <span className="text-slate-700">{location || '—'}</span>;
+      },
     },
     {
       key: 'status',
       header: 'Status',
-      width: '100px',
       render: (row) => <StatusBadge status={row.status} />,
     },
   ];
@@ -195,6 +197,7 @@ export function CustomersPage() {
             <Can permission={PERMISSIONS.CUSTOMERS.EXPORT}>
               <Button
                 variant="secondary"
+                className="rounded-xl border-white/80 bg-white/80 shadow-xs backdrop-blur-md hover:bg-white"
                 leftIcon={<Download size={16} />}
                 onClick={handleExport}
               >
@@ -204,6 +207,7 @@ export function CustomersPage() {
             <Can permission={PERMISSIONS.CUSTOMERS.CREATE}>
               <Button
                 variant="primary"
+                className="rounded-xl bg-gradient-to-r from-[#8b5cf6] to-[#6d28d9] text-white shadow-md shadow-purple-500/20 hover:from-[#7c3aed] hover:to-[#5b21b6]"
                 leftIcon={<Plus size={16} />}
                 onClick={() => {
                   setEditingCustomer(null);
@@ -219,30 +223,53 @@ export function CustomersPage() {
 
       {/* KPI Stats */}
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          title="Total Clients"
-          value={total}
-          icon={<Users size={20} />}
-          change={{ value: '+12%', trend: 'up', label: 'vs last month' }}
-        />
-        <StatCard
-          title="Active Accounts"
-          value={activeCount}
-          icon={<UserCheck size={20} />}
-          change={{ value: '+4', trend: 'up', label: 'new this week' }}
-        />
-        <StatCard
-          title="Leads / Prospects"
-          value={leadCount}
-          icon={<UserPlus size={20} />}
-          description="Awaiting first quotation"
-        />
-        <StatCard
-          title="Inactive"
-          value={total - activeCount - leadCount}
-          icon={<UserX size={20} />}
-          description="Dormant over 90 days"
-        />
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#6d28d9] text-white shadow-sm">
+            <Users size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Total Clients</span>
+            <div className="mt-1 text-2xl font-bold tracking-tight text-slate-900">{total}</div>
+            <div className="mt-1.5 flex items-center gap-1 text-xs font-medium text-emerald-700">
+              <TrendingUp size={13} /> +12% <span className="text-slate-500">vs last month</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#00b85c] text-white shadow-sm">
+            <UserCheck size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Active Accounts</span>
+            <div className="mt-1 text-2xl font-bold tracking-tight text-slate-900">{activeCount}</div>
+            <div className="mt-1.5 flex items-center gap-1 text-xs font-medium text-emerald-700">
+              <TrendingUp size={13} /> +4 <span className="text-slate-500">new this week</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#0284c7] text-white shadow-sm">
+            <UserPlus size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Leads / Prospects</span>
+            <div className="mt-1 text-2xl font-bold tracking-tight text-slate-900">{leadCount}</div>
+            <div className="mt-1.5 text-xs font-medium text-slate-600">Awaiting first quotation</div>
+          </div>
+        </div>
+
+        <div className="glass-card flex items-start gap-4 rounded-2xl p-5">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-slate-600 text-white shadow-sm">
+            <UserX size={22} aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Inactive</span>
+            <div className="mt-1 text-2xl font-bold tracking-tight text-slate-900">{Math.max(0, total - activeCount - leadCount)}</div>
+            <div className="mt-1.5 text-xs font-medium text-slate-600">Dormant over 90 days</div>
+          </div>
+        </div>
       </div>
 
       {/* Data Table with Search and Filters */}
@@ -275,14 +302,7 @@ export function CustomersPage() {
           setIsDetailOpen(true);
         }}
         rowActions={(customer) => {
-          const actions: DropdownItem[] = [{
-            key: 'view',
-            label: 'View Details',
-            onClick: () => {
-              setSelectedCustomer(customer);
-              setIsDetailOpen(true);
-            },
-          }];
+          const actions: DropdownItem[] = [];
 
           if (canEdit) actions.push({
             key: 'edit',

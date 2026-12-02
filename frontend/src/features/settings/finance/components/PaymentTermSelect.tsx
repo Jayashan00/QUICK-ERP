@@ -7,21 +7,22 @@ import type { PaymentTerm } from '@/features/settings/finance/types/tenant-setti
 interface PaymentTermSelectProps {
   id?: string;
   value?: string;
-  onChange: (code: string, term: PaymentTerm) => void;
+  onChange: (code: string, term: PaymentTerm | undefined) => void;
+  allowEmpty?: boolean;
   error?: boolean;
   required?: boolean;
   disabled?: boolean;
   'aria-describedby'?: string;
 }
 
-export function PaymentTermSelect({ value, onChange, ...props }: PaymentTermSelectProps) {
+export function PaymentTermSelect({ value, onChange, allowEmpty = false, ...props }: PaymentTermSelectProps) {
   const { terms, isLoading } = usePaymentTerms();
   const activeTerms = terms.filter((term) => term.isActive);
   const selected = matchPaymentTerm(terms, value);
   const defaultTerm = activeTerms.find((term) => term.isDefault) ?? activeTerms[0];
   useEffect(() => {
-    if (!value && defaultTerm) onChange(defaultTerm.code, defaultTerm);
-  }, [defaultTerm, onChange, value]);
+    if (!allowEmpty && !value && defaultTerm) onChange(defaultTerm.code, defaultTerm);
+  }, [allowEmpty, defaultTerm, onChange, value]);
   const options = activeTerms.map((term) => ({
     value: term.code,
     label: `${term.name} (${term.dueDays === 0 ? 'Due immediately' : `${term.dueDays} days`})${term.isDefault ? ' - Default' : ''}`,
@@ -35,11 +36,12 @@ export function PaymentTermSelect({ value, onChange, ...props }: PaymentTermSele
       {...props}
       value={selected?.code ?? value ?? ''}
       disabled={props.disabled || isLoading}
-      placeholder={isLoading ? 'Loading payment terms...' : 'Select payment terms'}
-      options={options}
+      placeholder={allowEmpty ? undefined : isLoading ? 'Loading payment terms...' : 'Select payment terms'}
+      options={allowEmpty ? [{ value: '', label: 'No payment terms' }, ...options] : options}
       onChange={(event) => {
         const term = activeTerms.find((item) => item.code === event.target.value);
         if (term) onChange(term.code, term);
+        else if (allowEmpty && event.target.value === '') onChange('', undefined);
       }}
     />
   );
