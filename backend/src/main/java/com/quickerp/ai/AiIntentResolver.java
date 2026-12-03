@@ -5,6 +5,34 @@ import static com.quickerp.ai.AiModels.Intent;
 
 /** Deterministic routing keeps the model away from SQL, permissions and tool selection. */
 public final class AiIntentResolver {
+    public boolean isSimplePosSalesQuestion(String message) {
+        String text = message == null ? "" : message.toLowerCase(Locale.ROOT).trim()
+                .replaceAll("[?.!]+$", "").trim().replaceAll("\\s+", " ");
+        return text.matches("^(?:pos|point of sale) sales (?:kiyada|kiyd|kiyak|total|amount)$")
+                || text.matches("^(?:total|amount of|how much(?: are| were| is)?|what (?:is|are)) (?:the )?(?:pos|point of sale) sales$");
+    }
+
+    /** A plain count can use the authorized aggregate tool without model tool-selection rounds. */
+    public String simpleCountResource(String message) {
+        String text = message == null ? "" : message.toLowerCase(Locale.ROOT).trim()
+                .replaceAll("[?.!]+$", "").trim().replaceAll("\\s+", " ");
+        String entity = "(employees?|staff|suppliers?|customers?|products?)";
+        java.util.regex.Matcher match = java.util.regex.Pattern.compile(
+                "^(?:how many|count(?: of)?|total(?: number of)?) " + entity + "(?: (?:do we have|are there|in (?:my|our|the) (?:company|branch)))?$")
+                .matcher(text);
+        if (!match.matches()) match = java.util.regex.Pattern.compile(
+                "^" + entity + "(?:la)? (?:kiyak|kiyk) (?:innawada|innawa|innwd|innwada)$")
+                .matcher(text);
+        if (!match.matches()) match = java.util.regex.Pattern.compile(
+                "^" + entity + " (?:count|total)$").matcher(text);
+        if (!match.matches()) return null;
+        String noun = match.group(1);
+        if (noun.startsWith("employee") || noun.equals("staff")) return "employees";
+        if (noun.startsWith("supplier")) return "suppliers";
+        if (noun.startsWith("customer")) return "customers";
+        return "products";
+    }
+
     public boolean isUnfilteredProfitQuestion(String message) {
         String text = message == null ? "" : message.toLowerCase(Locale.ROOT).trim();
         boolean metric = text.matches(".*\\b(profit|profits|profit and loss|profit & loss|p&l|net income|net earnings)\\b.*");

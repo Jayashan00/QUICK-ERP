@@ -21,6 +21,7 @@ public final class ErpDataGateway implements AiExecutionGateway {
             new Operation("get_current_role", "Return the authenticated tenant user's assigned role name", "none"),
             new Operation("get_current_company_profile", "Return approved fields from the authenticated tenant's saved Company Profile", "none"),
             new Operation("get_profit_loss", "Calculate posted revenue, expenses and profit from the permitted branches' general ledger for all dates", "none"),
+            new Operation("get_pos_sales_summary", "Sum saved POS sale totals in the current permitted branch for all dates", "none"),
             new Operation("get_resource_schema", "Show the safe fields of one authorized resource", "resource"),
             new Operation("get_low_stock_products", "List permitted active tracked products that are low or out of stock in the current branch", "none"),
             new Operation("get_out_of_stock_products", "List permitted active tracked products with zero available stock in the current branch", "none"),
@@ -60,6 +61,7 @@ public final class ErpDataGateway implements AiExecutionGateway {
             case "get_current_role" -> Set.of();
             case "get_current_company_profile" -> Set.of();
             case "get_profit_loss" -> Set.of();
+            case "get_pos_sales_summary" -> Set.of();
             case "get_resource_schema" -> Set.of("resource");
             case "get_low_stock_products" -> Set.of();
             case "get_out_of_stock_products" -> Set.of();
@@ -95,6 +97,7 @@ public final class ErpDataGateway implements AiExecutionGateway {
                 case "get_current_role" -> engine.currentRole(scope);
                 case "get_current_company_profile" -> engine.currentCompanyProfile(scope);
                 case "get_profit_loss" -> engine.profitLoss(scope);
+                case "get_pos_sales_summary" -> engine.posSalesSummary(scope);
                 case "get_resource_schema" -> engine.schema(requiredText(args, "resource"), scope);
                 case "get_low_stock_products" -> engine.lowStock(scope);
                 case "get_out_of_stock_products" -> engine.outOfStock(scope);

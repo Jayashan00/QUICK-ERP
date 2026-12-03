@@ -132,7 +132,9 @@ export const dashboardService = {
       result.pos = [{ label: 'Transactions', value: rows.length }, { label: 'Average sale', value: rows.length ? total / rows.length : 0 }, { label: 'Open shifts', value: posService.shifts(scope).filter(row => row.status === 'open').length }];
       result.pos.push(...['cash', 'card'].map(method => ({ label: `${method} tender`, value: rows.reduce((sum, row) => sum + row.payments.filter(payment => payment.method === method).reduce((amount, payment) => amount + payment.amount, 0) - (method === 'cash' ? row.change : 0), 0) })));
       if (can(P.POS.SHIFT_APPROVE)) posService.shifts(scope).filter(row => row.status === 'pending_approval' && row.cashierId !== filters.userId).forEach(row => approval({ id: row.id, module: 'POS shift', reference: row.id.slice(0, 8), description: 'Cash count review', requester: row.cashierName, date: row.openedAt.slice(0, 10), status: row.status, to: '/pos/shifts' }));
-      if (can(P.POS.REPORT_VIEW)) result.pos.push({ label: 'Web orders', value: storefrontService.listForStaff(scope).filter(row => range(row.createdAt)).length });
+      if (can(P.POS.REPORT_VIEW) && tenantEntitlementService.isModuleEnabled(tenantId, 'web_store')) {
+        result.pos.push({ label: 'Web orders', value: storefrontService.listForStaff(scope).filter(row => range(row.createdAt)).length });
+      }
     }});
     if (roleId === 'role-001') jobs.push({ name: 'Activity', run: async () => { const rows = await auditEventService.list({ tenantId, permittedBranchIds: [branchId], isTenantAdministrator: true, canView: true, canExport: false, canViewSensitive: true, canViewSecurity: true }, { branchId, dateFrom, dateTo, pageSize: 6 }); result.activity = rows.data.map(row => ({ id: row.id, action: `${row.action}  |  ${row.reference}`, user: row.actorName, module: row.module, time: row.createdAt })); }});
     // Stable mutation order keeps pipeline stages and KPI priority deterministic.

@@ -476,7 +476,7 @@ class StateStoreIntegrationTest {
     }
 
     private ObjectNode movement(ObjectNode balance, String id, double before, double after) throws Exception {
-        ObjectNode movement = (ObjectNode) json("{\"id\":\"" + id + "\",\"type\":\"goods_receipt\",\"referenceNumber\":\"IT\",\"movementDate\":\"2026-10-19\",\"createdByName\":\"IT\"}");
+        ObjectNode movement = (ObjectNode) json("{\"id\":\"" + id + "\",\"type\":\"goods_receipt\",\"referenceNumber\":\"IT\",\"movementDate\":\"2026-02-19\",\"createdByName\":\"IT\"}");
         for (String field : List.of("tenantId", "branchId", "warehouseId", "locationId", "productId", "variantId")) {
             if (balance.has(field)) movement.set(field, balance.get(field));
         }
@@ -572,8 +572,8 @@ class StateStoreIntegrationTest {
     void cashierPosWorkflowStillWorks() throws Exception {
         Principal cashier = login("cashier@quickerp.test");
         StateStore.BatchResult result = store.applyBatch(cashier, new StateStore.BatchRequest("it", List.of(
-                change("pos.sales", "sale-it-1", json("{\"id\":\"sale-it-1\",\"tenantId\":\"tenant-001\",\"total\":10}")),
-                change("inventory.movements", "mov-it-1", json("{\"id\":\"mov-it-1\",\"tenantId\":\"tenant-001\",\"quantity\":-1}")),
+                change("pos.sales", "sale-it-1", json("{\"id\":\"sale-it-1\",\"tenantId\":\"tenant-001\",\"scope\":{\"tenantId\":\"tenant-001\",\"branchId\":\"branch-001\"},\"at\":\"2026-02-19T10:00:00Z\",\"total\":10}")),
+                change("inventory.movements", "mov-it-1", json("{\"id\":\"mov-it-1\",\"tenantId\":\"tenant-001\",\"movementDate\":\"2026-02-19\",\"quantity\":-1}")),
                 change("sales.posHandoffAccounting", "h-it-1", json("{\"id\":\"h-it-1\",\"tenantId\":\"tenant-001\"}")),
                 change("core.auditEvents", "audit-it-1", json("{\"id\":\"audit-it-1\",\"tenantId\":\"tenant-001\",\"action\":\"sale\"}"))), List.of()));
         assertEquals(List.of(), result.rejected());
@@ -857,7 +857,7 @@ class StateStoreIntegrationTest {
 
     private ObjectNode journal(String status, String lines) throws Exception {
         return (ObjectNode) json("{\"id\":\"" + (status.equals("draft") && lines.equals("[]") ? "jn-v" : "jn-it") + "\",\"tenantId\":\"tenant-001\",\"branchId\":\"branch-001\","
-                + "\"date\":\"2026-10-01\",\"reference\":\"JV-IT\",\"status\":\"" + status + "\",\"notes\":\"Test\",\"lines\":" + lines
+                + "\"date\":\"2026-02-19\",\"reference\":\"JV-IT\",\"status\":\"" + status + "\",\"notes\":\"Test\",\"lines\":" + lines
                 + ",\"attachments\":[],\"history\":[],\"source\":\"manual\"}");
     }
 

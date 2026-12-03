@@ -46,7 +46,7 @@ final class AiGroundingGuard {
 
     private static boolean monetaryKey(String key) {
         String normalized = key.toLowerCase(java.util.Locale.ROOT);
-        return normalized.equals("value") || normalized.equals("absolute") || normalized.contains("amount")
+        return normalized.equals("value") || normalized.equals("total") || normalized.equals("absolute") || normalized.contains("amount")
                 || normalized.contains("price") || normalized.contains("cost") || normalized.contains("balance")
                 || normalized.equals("budget") || normalized.equals("revenue") || normalized.equals("expenses")
                 || normalized.equals("profit");
