@@ -1,52 +1,55 @@
-import vyroWordmark from '@/assets/vyro-wordmark.webp';
+import vyroIcon from '@/assets/vyro-icon.png';
 import { Outlet, Navigate } from 'react-router-dom';
 import { useAuth } from '@/core/auth/auth-context';
+import {
+  Boxes,
+  Briefcase,
+  Calculator,
+  RefreshCw,
+  ShieldCheck,
+  ShoppingBag,
+  Users,
+} from 'lucide-react';
 
-/** Receipt paper: straight sides and a torn (zigzag) bottom edge of 20 teeth. */
-const RECEIPT_OUTLINE = `M20 8H240V308${Array.from({ length: 20 }, (_, tooth) => `L${240 - tooth * 11 - 5.5} 318L${240 - (tooth + 1) * 11} 308`).join('')}Z`;
-
-/** A shop receipt drawn in fine lines: the brand panel's one visual element. */
-function ReceiptIllustration() {
-  const items: Array<[string, string]> = [
-    ['Basmati rice 5 kg', '2,450.00'],
-    ['Coconut oil 1 L', '890.00'],
-    ['Ceylon tea 400 g', '1,150.00'],
-    ['Dhal 1 kg', '420.00'],
-  ];
-  return (
-    <svg viewBox="0 0 260 340" role="img" aria-label="A printed sales receipt" className="receipt-print h-auto w-full max-w-[17rem]">
-      <path d={RECEIPT_OUTLINE} fill="#1b3c80" stroke="#bcd0ff" strokeOpacity="0.55" strokeWidth="1.2" strokeLinejoin="round" />
-      <g fill="#e6eeff" fontFamily="inherit">
-        <text x="130" y="42" textAnchor="middle" fontSize="15" fontWeight="700" letterSpacing="0.5">Nimal Stores</text>
-        <text x="130" y="60" textAnchor="middle" fontSize="9.5" fillOpacity="0.7">Galle Road, Colombo 03</text>
-        <line x1="40" y1="76" x2="220" y2="76" stroke="#bcd0ff" strokeOpacity="0.45" strokeDasharray="3 4" />
-        {items.map(([name, amount], index) => (
-          <g key={name} fontSize="10.5" fillOpacity="0.9">
-            <text x="40" y={100 + index * 24}>{name}</text>
-            <text x="220" y={100 + index * 24} textAnchor="end" style={{ fontVariantNumeric: 'tabular-nums' }}>{amount}</text>
-          </g>
-        ))}
-        <line x1="40" y1="190" x2="220" y2="190" stroke="#bcd0ff" strokeOpacity="0.45" strokeDasharray="3 4" />
-        <text x="40" y="216" fontSize="12" fontWeight="700">Total</text>
-        <text x="220" y="216" textAnchor="end" fontSize="12" fontWeight="700" style={{ fontVariantNumeric: 'tabular-nums' }}>LKR 4,910.00</text>
-        <text x="40" y="238" fontSize="9.5" fillOpacity="0.7">Paid by card</text>
-        <text x="220" y="238" textAnchor="end" fontSize="9.5" fillOpacity="0.7">Stock updated</text>
-        <g transform="translate(70 256)" fillOpacity="0.55">
-          {[0, 3, 5, 9, 11, 14, 18, 20, 23, 27, 29, 33, 36, 38, 42, 45, 48, 52, 54, 57, 61, 63, 66, 70, 72, 75, 79, 82, 85, 88, 92, 95, 98, 102, 105, 108, 112, 115, 117].map((x, index) => (
-            <rect key={x} x={x} y="0" width={index % 3 === 0 ? 2 : 1} height="26" />
-          ))}
-        </g>
-      </g>
-    </svg>
-  );
-}
+const ERP_MODULES = [
+  {
+    icon: ShoppingBag,
+    title: 'POS & Sales',
+    description: 'Multi-till billing, orders & invoicing',
+  },
+  {
+    icon: Boxes,
+    title: 'Inventory & Purchasing',
+    description: 'Live stock control, POs & suppliers',
+  },
+  {
+    icon: Calculator,
+    title: 'Accounting & Ledger',
+    description: 'Automated journals & financial periods',
+  },
+  {
+    icon: Briefcase,
+    title: 'CRM & Projects',
+    description: 'Leads, pipelines & project delivery',
+  },
+  {
+    icon: Users,
+    title: 'HR & People',
+    description: 'Staff records, attendance & payroll',
+  },
+  {
+    icon: RefreshCw,
+    title: 'Branch Sync & Audit',
+    description: 'Offline-ready sync, RBAC & audit logs',
+  },
+] as const;
 
 export function AuthLayout() {
   const { user, isAuthenticated, isLoading } = useAuth();
 
   if (isLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50" role="status">
+      <div className="flex min-h-dvh items-center justify-center bg-slate-50" role="status">
         <div className="spinner" />
         <span className="sr-only">Restoring session</span>
       </div>
@@ -60,37 +63,107 @@ export function AuthLayout() {
   const year = new Date().getFullYear();
 
   return (
-    <div className="grid min-h-screen grid-rows-[auto_1fr] bg-white lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:grid-rows-1">
-      {/* Brand panel: a slim band on phones, a full panel on larger screens. */}
-      <aside className="relative overflow-hidden bg-[linear-gradient(130deg,#15102e,#322078_65%,#6037a3)] px-6 py-6 text-white sm:px-10 lg:flex lg:flex-col lg:justify-between lg:px-14 lg:py-12">
+    <div className="grid min-h-dvh w-full grid-rows-[auto_1fr] bg-white lg:h-dvh lg:grid-cols-[minmax(0,1.22fr)_minmax(0,1fr)] lg:grid-rows-1 lg:overflow-hidden">
+      {/* Left brand & ERP capabilities panel */}
+      <aside className="relative flex flex-col justify-between overflow-hidden bg-[#151026] px-5 py-4 text-white sm:px-8 sm:py-5 lg:px-12 lg:py-8 xl:px-14 xl:py-10">
+        {/* Ambient enterprise gradients */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-[0.07]"
-          style={{ backgroundImage: 'linear-gradient(#ffffff 1px, transparent 1px)', backgroundSize: '100% 28px' }}
+          className="pointer-events-none absolute -top-28 -left-24 size-[28rem] rounded-full bg-[#7045c2]/30 blur-3xl"
         />
-        <img src={vyroWordmark} alt="VYRO" width={801} height={238} className="relative h-auto w-44 rounded-lg" />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-24 -bottom-28 size-[26rem] rounded-full bg-[#492885]/35 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-[0.11]"
+          style={{
+            backgroundImage: 'radial-gradient(rgba(255,255,255,0.45) 1px, transparent 1px)',
+            backgroundSize: '24px 24px',
+          }}
+        />
 
-        <div className="relative hidden lg:block">
-          <p className="max-w-md text-[2rem] font-bold leading-[1.15] tracking-tight">
-            Sales, stock, accounts and people, kept in one set of books.
-          </p>
-          <p className="mt-4 max-w-sm text-[15px] leading-relaxed text-blue-100/80">
-            Every branch and every till works from the same records, updated as they happen.
-          </p>
-          <div className="mt-10">
-            <ReceiptIllustration />
+        {/* Brand header (matches app Sidebar identity) */}
+        <div className="relative flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white/10 p-0.5 ring-1 ring-white/20 shadow-sm">
+              <img src={vyroIcon} alt="VYRO" width={32} height={32} className="size-8 rounded-lg" />
+            </div>
+            <div>
+              <div className="text-base font-bold leading-none tracking-tight text-white">VYRO</div>
+              <div className="mt-0.5 text-[11px] font-medium text-purple-200/80">
+                Enterprise Management
+              </div>
+            </div>
+          </div>
+
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 text-[11px] font-medium text-purple-100 backdrop-blur-sm">
+            <span className="size-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
+            Unified Cloud ERP
+          </span>
+        </div>
+
+        {/* Desktop-only ERP headline & 6-module feature grid */}
+        <div className="relative my-auto hidden py-4 lg:block">
+          <div className="max-w-xl">
+            <h2 className="text-[1.85rem] font-bold leading-[1.15] tracking-[-0.03em] text-white xl:text-[2.1rem]">
+              Sales, stock, accounts and people,{' '}
+              <span className="bg-gradient-to-r from-[#d2bbf7] to-[#9b72e1] bg-clip-text text-transparent">
+                kept in one set of books.
+              </span>
+            </h2>
+            <p className="mt-2.5 max-w-lg text-sm leading-relaxed text-slate-300/85">
+              Every branch and every till works from the same real-time records across your entire organization.
+            </p>
+          </div>
+
+          <div className="mt-6 grid grid-cols-2 gap-3 xl:mt-7 xl:gap-3.5">
+            {ERP_MODULES.map(({ icon: Icon, title, description }) => (
+              <div
+                key={title}
+                className="group flex items-start gap-3 rounded-xl border border-white/10 bg-white/[0.045] p-3.5 backdrop-blur-sm transition-colors hover:border-purple-300/25 hover:bg-white/[0.07]"
+              >
+                <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#7045c2]/25 text-purple-200 ring-1 ring-purple-300/20">
+                  <Icon size={16} aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-[13px] font-semibold leading-snug text-white">{title}</h3>
+                  <p className="mt-0.5 text-[11.5px] leading-snug text-slate-300/80">{description}</p>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
 
-        <p className="relative hidden text-xs text-blue-100/60 lg:block">&copy; {year} VYRO</p>
+        {/* Desktop footer */}
+        <div className="relative hidden items-center justify-between gap-4 border-t border-white/10 pt-4 text-xs text-slate-400/85 lg:flex">
+          <span>&copy; {year} VYRO Enterprise Management</span>
+          <span className="inline-flex items-center gap-1.5 text-slate-300/85">
+            <ShieldCheck size={14} className="text-emerald-400" aria-hidden="true" />
+            Role-based access · Real-time sync
+          </span>
+        </div>
       </aside>
 
-      {/* Form panel */}
-      <main className="flex flex-col justify-center px-6 py-10 sm:px-10 lg:px-16">
-        <div className="mx-auto w-full max-w-[400px]">
+      {/* Right full-height form panel */}
+      <main className="relative flex flex-col justify-between overflow-y-auto bg-[#fcfbfe] px-5 py-6 sm:px-10 sm:py-8 lg:overflow-hidden lg:px-14 lg:py-8">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-24 -right-24 size-80 rounded-full bg-[#f0e9ff]/75 blur-3xl"
+        />
+
+        <div className="relative mx-auto my-auto w-full max-w-[400px]">
           <Outlet />
         </div>
-        <p className="mx-auto mt-10 w-full max-w-[400px] text-xs text-slate-400 lg:hidden">&copy; {year} VYRO</p>
+
+        <div className="relative mx-auto mt-6 flex w-full max-w-[400px] items-center justify-between text-[11px] text-slate-400">
+          <span className="lg:hidden">&copy; {year} VYRO</span>
+          <span className="ml-auto hidden items-center gap-1.5 lg:inline-flex">
+            <ShieldCheck size={13} className="text-[#7045c2]" aria-hidden="true" />
+            Encrypted enterprise session
+          </span>
+        </div>
       </main>
     </div>
   );

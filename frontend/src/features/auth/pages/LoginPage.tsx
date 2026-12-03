@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAppForm } from '@/shared/hooks';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, Eye, EyeOff, LogIn } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Building2, Eye, EyeOff, Lock, LogIn, Mail } from 'lucide-react';
 import { useAuth } from '@/core/auth/auth-context';
 import { isBackendEnabled } from '@/core/persistence/backendSession';
 import { ApiError } from '@/core/api';
@@ -44,71 +44,115 @@ export function LoginPage() {
 
   return (
     <div>
-      <Link to="/" className="mb-6 inline-flex min-h-11 items-center rounded-md text-sm font-medium text-blue-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600">Back to home</Link>
-      <h1 className="text-[1.75rem] font-bold tracking-tight text-slate-900">Sign in</h1>
-      <p className="mt-1.5 text-[15px] text-slate-500">Use the email address your company registered for you.</p>
+      <Link
+        to="/"
+        className="mb-4 inline-flex items-center gap-1.5 rounded-md text-xs font-medium text-slate-500 transition-colors hover:text-[#7045c2] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#7045c2]"
+      >
+        <ArrowLeft size={14} aria-hidden="true" />
+        Back to home
+      </Link>
+
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-[#211b31]">Sign in</h1>
+        <p className="mt-1 text-sm text-slate-500">
+          Use the email address your company registered for you.
+        </p>
+      </div>
 
       {errors.root?.message && (
-        <div role="alert" className="mt-6 flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          <AlertCircle size={18} className="mt-0.5 shrink-0 text-red-600" aria-hidden="true" />
+        <div
+          role="alert"
+          className="mt-4 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50/90 px-3.5 py-2.5 text-sm text-red-700"
+        >
+          <AlertCircle size={17} className="mt-0.5 shrink-0 text-red-600" aria-hidden="true" />
           <span>{errors.root.message}</span>
         </div>
       )}
 
-      <form className="mt-8 space-y-5" onSubmit={handleSubmit(submit)} noValidate>
+      <form className="mt-5 space-y-4" onSubmit={handleSubmit(submit)} noValidate>
         <FormField label="Email address" htmlFor="login-email" required error={errors.email?.message}>
-          <TextInput
-            id="login-email"
-            type="email"
-            autoComplete="email"
-            autoFocus
-            placeholder="name@company.lk"
-            error={Boolean(errors.email || errors.root)}
-            {...register('email')}
-          />
+          <div className="relative">
+            <Mail
+              size={16}
+              className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-slate-400"
+              aria-hidden="true"
+            />
+            <TextInput
+              id="login-email"
+              type="email"
+              autoComplete="email"
+              autoFocus
+              placeholder="name@company.lk"
+              className="h-10.5 rounded-xl pl-10"
+              error={Boolean(errors.email || errors.root)}
+              {...register('email')}
+            />
+          </div>
         </FormField>
 
         <FormField label="Password" htmlFor="login-password" required error={errors.password?.message}>
           <div className="relative">
+            <Lock
+              size={16}
+              className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-slate-400"
+              aria-hidden="true"
+            />
             <TextInput
               id="login-password"
               type={showPassword ? 'text' : 'password'}
               autoComplete="current-password"
-              className="pr-11"
+              placeholder="Enter your password"
+              className="h-10.5 rounded-xl pr-11 pl-10"
               error={Boolean(errors.password || errors.root)}
               {...register('password')}
             />
             <button
               type="button"
               onClick={() => setShowPassword((value) => !value)}
-              className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-r-lg text-slate-400 hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue-600"
+              className="absolute inset-y-0 right-0 grid w-10.5 place-items-center rounded-r-xl text-slate-400 transition-colors hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#7045c2]"
               aria-label={showPassword ? 'Hide password' : 'Show password'}
               aria-pressed={showPassword}
             >
-              {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
             </button>
           </div>
         </FormField>
 
-        <div className="flex items-center justify-between gap-3 text-sm">
-          <label className="flex cursor-pointer items-center gap-2 text-slate-600">
-            <input type="checkbox" className="size-4 rounded border-slate-300 accent-blue-600" {...register('remember')} />
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <label className="flex cursor-pointer items-center gap-2 text-slate-600 select-none">
+            <input
+              type="checkbox"
+              className="size-4 rounded border-slate-300 accent-[#7045c2]"
+              {...register('remember')}
+            />
             Keep me signed in
           </label>
-          <Link className="font-medium text-blue-700 hover:text-blue-800 hover:underline" to="/forgot-password">Forgot password?</Link>
+          <Link
+            className="font-medium text-[#7045c2] transition-colors hover:text-[#5d34a9] hover:underline"
+            to="/forgot-password"
+          >
+            Forgot password?
+          </Link>
         </div>
 
-        <Button type="submit" variant="primary" className="h-11 w-full text-[15px]" isLoading={isSubmitting} leftIcon={<LogIn size={17} />}>
+        <Button
+          type="submit"
+          variant="primary"
+          className="h-10.5 w-full rounded-xl bg-[#7045c2] text-[15px] shadow-sm shadow-[#7045c2]/25 hover:bg-[#5d34a9]"
+          isLoading={isSubmitting}
+          leftIcon={<LogIn size={17} />}
+        >
           Sign in
         </Button>
       </form>
 
-      <p className="mt-8 border-t border-slate-100 pt-6 text-sm text-slate-500">
-        No account yet? Your company administrator adds users in Settings.
-      </p>
+      <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-[#ece8f4] bg-[#f8f6fc] px-3.5 py-2.5 text-xs leading-relaxed text-slate-600">
+        <Building2 size={15} className="mt-0.5 shrink-0 text-[#7045c2]" aria-hidden="true" />
+        <p>No account yet? Your company administrator adds users in Settings.</p>
+      </div>
 
       {demo && (
-        <p className="mt-6 rounded-lg bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-800">
+        <p className="mt-3 rounded-xl border border-amber-200/80 bg-amber-50 px-3.5 py-2 text-xs leading-relaxed text-amber-800">
           Demo mode: sign-in is simulated in the browser. Test password: QuickERP123! Demo two-factor code: 123456.
         </p>
       )}
