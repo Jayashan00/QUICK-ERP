@@ -65,7 +65,10 @@ export const storefrontService = {
     return order;
   },
   track(scope: TenantBranchScope, id: string, token: string) { checkedScope(scope); return orders.find(o => sameScope(o.scope, scope) && o.id === id && o.trackingToken === token) ?? null; },
-  listForStaff(scope: TenantBranchScope) { checkedScope(scope); return orders.filter(o => sameScope(o.scope, scope)); },
+  listForStaff(scope: TenantBranchScope) {
+    if (!scope.tenantId || !scope.branchId) throw new Error('A tenant branch is required.');
+    return orders.filter(o => sameScope(o.scope, scope));
+  },
   /** A real PayHere hash and notify callback must come from a server. This is a demo response only. */
   simulatePayHere(order: StoreOrder, result: 'paid' | 'failed') {
     if (order.customer.paymentMethod !== 'payhere' || order.paymentStatus !== 'pending' || order.status !== 'new') throw new Error('This payment cannot be changed.');
