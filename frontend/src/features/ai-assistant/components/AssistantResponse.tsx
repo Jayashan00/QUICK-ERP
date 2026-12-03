@@ -148,7 +148,7 @@ function RecordCard({ record, index }: { record: JsonRecord; index: number }) {
       {details.length > 0 && (
         <dl className="mt-3 divide-y divide-slate-100 border-t border-slate-100">
           {details.map(([key, value]) => (
-            <div key={key} className="grid grid-cols-[minmax(88px,0.42fr)_minmax(0,1fr)] gap-3 py-2 text-xs leading-5">
+            <div key={key} className="grid grid-cols-1 gap-0.5 py-2 text-xs leading-5 sm:grid-cols-[minmax(88px,0.42fr)_minmax(0,1fr)] sm:gap-3">
               <dt className="font-medium text-slate-400">{humanize(key)}</dt>
               <dd className="min-w-0 break-words font-medium tabular-nums text-slate-800">{displayValue(value)}</dd>
             </div>
@@ -165,7 +165,7 @@ function SummaryGrid({ data }: { data: JsonRecord }) {
   );
   if (!entries.length) return null;
   return (
-    <dl className="grid grid-cols-2 gap-2.5">
+    <dl className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
       {entries.map(([key, value]) => (
         <div key={key} className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3">
           <dt className="text-[10px] font-medium uppercase tracking-wider text-slate-400">{humanize(key)}</dt>
@@ -235,8 +235,8 @@ export function AssistantResponse({ content, source, data, suggestions = [], onS
   };
 
   return (
-    <div className="group/card w-[96%] overflow-hidden rounded-2xl rounded-tl-sm border border-slate-200/80 bg-white shadow-sm shadow-slate-200/50">
-      <div className="flex items-center justify-between gap-2 px-4 pt-3.5 pb-1">
+    <div className="group/card w-full min-w-0 overflow-hidden rounded-2xl rounded-tl-sm border border-slate-200/80 bg-white shadow-sm shadow-slate-200/50 sm:w-[96%]">
+      <div className="flex items-center justify-between gap-2 px-3.5 pt-3 pb-1 sm:px-4 sm:pt-3.5">
         <div className="flex min-w-0 items-center gap-2.5">
           {avatarSrc ? (
             <img
@@ -274,7 +274,7 @@ export function AssistantResponse({ content, source, data, suggestions = [], onS
               onClick={copyContent}
               title="Copy response"
               aria-label="Copy response"
-              className="rounded-lg p-1 text-slate-300 opacity-0 transition hover:bg-slate-100 hover:text-slate-600 group-hover/card:opacity-100 focus:opacity-100"
+              className="rounded-lg p-1 text-slate-400 opacity-100 transition hover:bg-slate-100 hover:text-slate-600 focus:opacity-100 sm:text-slate-300 sm:opacity-0 sm:group-hover/card:opacity-100"
             >
               {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
             </button>

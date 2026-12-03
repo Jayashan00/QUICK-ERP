@@ -59,7 +59,7 @@ function ValidAiActionPreview({ draft }: { draft: z.infer<typeof previewSchema> 
       <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-800">Draft</span>
     </div>
     <p className="mt-1 text-xs text-amber-800">Prepared by Sophiya for review only. No ERP record has been created.</p>
-    <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
+    <dl className="mt-3 grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
       {Object.entries(fields).slice(0, 12).map(([key, field]) => <div key={key} className="rounded-lg border border-slate-200/70 bg-white p-2.5">
         <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{key.replace(/([a-z])([A-Z])/g, '$1 $2')}</dt>
         <dd className="mt-0.5 break-words font-medium text-slate-800">{typeof field === 'string' || typeof field === 'number' ? String(field) : '—'}</dd>

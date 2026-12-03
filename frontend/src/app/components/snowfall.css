@@ -27,15 +27,18 @@
 
 .snowfall__toggle {
   position: absolute;
-  right: 16px;
-  bottom: 16px;
-  min-height: 44px;
-  padding: 8px 14px;
+  right: 112px;
+  bottom: 22px;
+  min-height: 40px;
+  padding: 6px 14px;
   border: 1px solid #cbd5e1;
   border-radius: 999px;
-  background: rgb(255 255 255 / 95%);
+  background: rgb(255 255 255 / 92%);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 4px 12px rgb(15 23 42 / 8%);
   color: #334155;
   font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
   pointer-events: auto;
 }
@@ -43,6 +46,10 @@
 .snowfall__toggle:focus-visible {
   outline: 2px solid #2563eb;
   outline-offset: 3px;
+}
+
+body:has([role='dialog'][aria-label='Sophiya AI Assistant'][aria-hidden='false']) .snowfall__toggle {
+  display: none;
 }
 
 @keyframes snowfall-fall {
