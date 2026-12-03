@@ -149,14 +149,14 @@ class AiFoundationIntegrationTest {
     @Test void posSalesSummaryUsesOnlyTheSelectedTenantBranch() {
         var engine = new ErpQueryEngine(db, new ObjectMapper(), new AppProperties.Ai());
         var posScope = new AccessContext("tenant-a", "tenant-admin", "role-001", Set.of("pos.view"),
-                Set.of("pos"), List.of("branch-a", "branch-new"), "branch-a");
+                Set.of("chatbot", "pos"), List.of("branch-a", "branch-new"), "branch-a");
         var result = engine.posSalesSummary(posScope);
         assertEquals("LKR", result.path("currency").asText());
         assertEquals(140500, result.path("total").asInt());
         assertEquals(1, result.path("count").asInt());
         assertEquals("branch-a", result.path("branchId").asText());
         var denied = new AccessContext("tenant-a", "tenant-admin", "role-001", Set.of("hr.employees.view"),
-                Set.of("pos"), List.of("branch-a"), "branch-a");
+                Set.of("chatbot", "pos"), List.of("branch-a"), "branch-a");
         assertEquals(403, assertThrows(ApiException.class, () -> engine.posSalesSummary(denied)).getStatus());
     }
 

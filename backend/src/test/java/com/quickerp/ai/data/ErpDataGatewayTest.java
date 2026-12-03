@@ -24,7 +24,8 @@ class ErpDataGatewayTest {
         assertEquals(coverage.catalogResources(),coverage.validated()+coverage.unsupported());
         assertTrue(coverage.unsupportedReasons().containsKey("sales_payments"));
         ErpDataGateway gateway = new ErpDataGateway(new ErpQueryEngine(null,mapper,new AppProperties.Ai()),new ErpKnowledgeService(mapper),mapper);
-        assertEquals(13,gateway.operations().size());
+        assertEquals(21,gateway.operations().size());
+        assertTrue(gateway.operations().stream().anyMatch(operation -> operation.name().equals("get_pos_sales_summary")));
         assertEquals(2,gateway.executeStructured("discover_erp_resources",mapper.createObjectNode(),scope).path("data").size());
         var knowledge = gateway.executeStructured("search_erp_knowledge",mapper.createObjectNode().put("search","GRN"),scope);
         assertEquals("SUCCESS",knowledge.path("status").asText());
