@@ -103,10 +103,11 @@ public final class AiAssistantService {
                         com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode()
                                 .put("resource", countResource).put("metric", "count"), scope);
                 long count = data.path("data").path(0).path("value").asLong(0);
-                String label = countResource.equals("employees") ? "employees" : countResource;
+                String label = countResource.equals("support_tickets") ? "support tickets" : countResource;
                 answer = "There " + (count == 1 ? "is " : "are ") + count + " "
                         + (count == 1 ? label.replaceFirst("s$", "") : label)
-                        + " in your permitted " + (scope.branchId() == null ? "branches" : "branch") + ".";
+                        + (countResource.equals("support_tickets") ? " visible to you."
+                            : " in your permitted " + (scope.branchId() == null ? "branches" : "branch") + ".");
             } else if (toolOrchestrator != null && !"platform".equals(scope.tenantId())
                     && new AiIntentResolver().isUnfilteredProfitQuestion(question) && !profitDefinition) {
                 operation = "get_profit_loss";

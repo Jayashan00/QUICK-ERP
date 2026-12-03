@@ -134,7 +134,9 @@ class AiSecurityTest {
         assertTrue(AiDataTools.genericRowAllowed(mapper.readTree("{\"tenantId\":\"tenant-a\",\"branchId\":\"branch-a\",\"createdBy\":{\"id\":\"user-a\"}}"), ordinary, support));
         assertFalse(AiDataTools.genericRowAllowed(mapper.readTree("{\"tenantId\":\"tenant-a\",\"branchId\":\"branch-a\",\"createdBy\":{\"id\":\"user-b\"}}"), ordinary, support));
         AccessContext supportManager = new AccessContext("tenant-a", "manager", "role-m", Set.of("support.view", "support.manage"), Set.of(), List.of("branch-a"), "branch-a");
-        assertTrue(AiDataTools.genericRowAllowed(mapper.readTree("{\"tenantId\":\"tenant-a\",\"branchId\":\"branch-a\",\"createdBy\":{\"id\":\"user-b\"}}"), supportManager, support));
+        assertFalse(AiDataTools.genericRowAllowed(mapper.readTree("{\"tenantId\":\"tenant-a\",\"branchId\":\"branch-a\",\"createdBy\":{\"id\":\"user-b\"}}"), supportManager, support));
+        AccessContext supportAdmin = new AccessContext("tenant-a", "admin", "role-001", Set.of("support.view"), Set.of(), List.of("branch-a"), "branch-a");
+        assertTrue(AiDataTools.genericRowAllowed(mapper.readTree("{\"tenantId\":\"tenant-a\",\"branchId\":\"branch-b\",\"createdBy\":{\"id\":\"user-b\"}}"), supportAdmin, support));
 
         var audit = AiResourceCatalog.find("audit_logs").orElseThrow();
         AccessContext auditViewer = new AccessContext("tenant-a", "auditor", "role-v", Set.of("audit.view"), Set.of(), List.of("branch-a"), "branch-a");

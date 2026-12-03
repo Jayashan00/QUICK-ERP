@@ -16,6 +16,8 @@ public final class AiIntentResolver {
     public String simpleCountResource(String message) {
         String text = message == null ? "" : message.toLowerCase(Locale.ROOT).trim()
                 .replaceAll("[?.!]+$", "").trim().replaceAll("\\s+", " ");
+        if (text.matches("^(?:how many|count(?: of)?|total(?: number of)?) (?:support|supports|help desk) tickets?(?: (?:do we have|are there|in (?:my|our|the) (?:company|branch)))?$")
+                || text.matches("^(?:support|supports) tickets? (?:count|total)$")) return "support_tickets";
         String entity = "(employees?|staff|suppliers?|customers?|products?)";
         java.util.regex.Matcher match = java.util.regex.Pattern.compile(
                 "^(?:how many|count(?: of)?|total(?: number of)?) " + entity + "(?: (?:do we have|are there|in (?:my|our|the) (?:company|branch)))?$")

@@ -44,6 +44,26 @@ class AiFunctionCallingTest {
         assertTrue(provider.received.get(1).get(2).toString().contains("functionResponse"));
     }
 
+    @Test void defaultRoundBudgetAllowsDiscoveryAndAggregationBeforeAnswer() throws Exception {
+        var stubDispatcher = mock(AiToolDispatcher.class);
+        when(stubDispatcher.execute(anyString(), any(), eq(scope), isNull(), isNull())).thenAnswer(invocation ->
+                mapper.createObjectNode().put("operation", invocation.getArgument(0, String.class))
+                        .put("status", "SUCCESS"));
+        List<AiToolCallingProvider.Turn> script = new ArrayList<>();
+        for (String name : List.of("discover_erp_resources", "get_resource_schema", "resolve_erp_period",
+                "query_erp_records", "aggregate_erp_data")) {
+            var call = new AiToolCallingProvider.Call(name, mapper.createObjectNode(), "");
+            script.add(turn("{\"role\":\"model\",\"parts\":[{\"functionCall\":{\"name\":\"" + name
+                    + "\",\"args\":{}}}]}", call));
+        }
+        script.add(turn("{\"role\":\"model\",\"parts\":[{\"text\":\"The verified result is available.\"}]}", null));
+        var answer = new AiToolOrchestrator(new ScriptedProvider(script), registry, stubDispatcher, mapper, config)
+                .answer("Show grouped totals", List.of(), scope);
+        assertEquals("erp_tools", answer.operation());
+        assertEquals("The verified result is available.", answer.text());
+        assertEquals(5, answer.calls());
+    }
+
     @Test void unknownWriteToolIsRejectedWithoutExecution() throws Exception {
         var provider = new ScriptedProvider(List.of(
                 turn("{\"role\":\"model\",\"parts\":[{\"functionCall\":{\"name\":\"delete_invoice\",\"args\":{}}}]}",
@@ -81,6 +101,33 @@ class AiFunctionCallingTest {
         var provider = new ScriptedProvider(List.of(turn(modelCall(), call), turn(modelCall(), call), turn(modelCall(), call)));
         var answer = orchestrator(provider).answer("Customers", List.of(), scope);
         assertEquals("tool_limit", answer.operation());
+        assertEquals(2, answer.calls());
+    }
+
+    @Test void correctedValidationErrorDoesNotMarkVerifiedAnswerPartial() throws Exception {
+        var attempts = new java.util.concurrent.atomic.AtomicInteger();
+        var retryDispatcher = mock(AiToolDispatcher.class);
+        when(retryDispatcher.execute(eq("query_erp_records"), any(), eq(scope), isNull(), isNull()))
+                .thenAnswer(invocation -> {
+                    if (attempts.getAndIncrement() == 0) throw ApiException.validation("field", "Unknown field.");
+                    var result = mapper.createObjectNode().put("operation", "query_erp_records")
+                            .put("resource", "customers").put("status", "SUCCESS");
+                    result.putArray("data");
+                    return result;
+                });
+        var invalid = new AiToolCallingProvider.Call("query_erp_records",
+                mapper.createObjectNode().put("resource", "customers").put("select", "unknown"), "");
+        var corrected = new AiToolCallingProvider.Call("query_erp_records",
+                mapper.createObjectNode().put("resource", "customers").put("select", "name"), "");
+        var provider = new ScriptedProvider(List.of(
+                turn("{\"role\":\"model\",\"parts\":[{\"functionCall\":{\"name\":\"query_erp_records\",\"args\":{\"resource\":\"customers\",\"select\":\"unknown\"}}}]}", invalid),
+                turn("{\"role\":\"model\",\"parts\":[{\"functionCall\":{\"name\":\"query_erp_records\",\"args\":{\"resource\":\"customers\",\"select\":\"name\"}}}]}", corrected),
+                turn("{\"role\":\"model\",\"parts\":[{\"text\":\"The customer list is verified.\"}]}", null)));
+        var answer = new AiToolOrchestrator(provider, registry, retryDispatcher, mapper, config)
+                .answer("Show customers", List.of(), scope);
+        assertEquals("The customer list is verified.", answer.text());
+        assertEquals("SUCCESS", answer.data().path("status").asText());
+        assertFalse(answer.data().has("warnings"));
         assertEquals(2, answer.calls());
     }
 

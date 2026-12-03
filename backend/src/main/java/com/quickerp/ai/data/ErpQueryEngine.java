@@ -615,6 +615,9 @@ public final class ErpQueryEngine {
         requireScope(scope);
         List<Object> params = new ArrayList<>(List.of(scope.tenantId(), resource.collection(), scope.tenantId()));
         StringBuilder where = new StringBuilder("jsonb_typeof(doc)='object' AND doc->>'tenantId'=?");
+        if ("support_tickets".equals(resource.key()) && !"role-001".equals(scope.roleId())) {
+            where.append(" AND doc->'createdBy'->>'id'=?"); params.add(scope.userId());
+        }
         if (resource.branchScoped()) {
             List<String> branches = requestedBranches == null || requestedBranches.isEmpty()
                     ? scope.branchId() == null ? scope.allowedBranchIds() : List.of(scope.branchId()) : requestedBranches;

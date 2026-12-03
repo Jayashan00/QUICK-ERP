@@ -58,7 +58,7 @@ public final class AiResourceCatalog {
                 "company name", "my company", "our company", "current company"));
         resources.add(r("branches", "Branches", "settings", "core.branches", "settings.branches.view",
                 "branches", "branch details", "offices", "locations of company"));
-        resources.add(r("departments", "Departments", "settings", "settings.departments", "settings.departments.view",
+        resources.add(r("departments", "Departments", "hr", "settings.departments", "settings.departments.view",
                 "departments", "department details", "company departments"));
         resources.add(r("designations", "Designations", "settings", "settings.designations", "settings.designations.view",
                 "designations", "job titles", "roles in company"));

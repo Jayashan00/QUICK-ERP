@@ -19,7 +19,7 @@ class ErpDataGatewayTest {
 
     @Test void metadataDiscoveryAndKnowledgeRespectScope() {
         var coverage = ErpResourceRegistry.coverage();
-        assertEquals(24,coverage.validated());
+        assertEquals(26,coverage.validated());
         assertEquals(7,coverage.partial());
         assertEquals(coverage.catalogResources(),coverage.validated()+coverage.unsupported());
         assertTrue(coverage.unsupportedReasons().containsKey("sales_payments"));

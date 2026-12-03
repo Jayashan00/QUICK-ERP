@@ -30,7 +30,7 @@ public final class ErpDataGateway implements AiExecutionGateway {
             new Operation("resolve_erp_period", "Resolve a tenant calendar or financial period to exact dates", "period"),
             new Operation("query_erp_records", "Filter, search, sort and page permitted records", "Query"),
             new Operation("search_erp_records", "Search multiple authorized resources with grouped matches", "Search"),
-            new Operation("aggregate_erp_data", "Calculate an approved metric and grouping", "Aggregate"),
+            new Operation("aggregate_erp_data", "Calculate authorized totals, counts or averages by group; monetary values are separated by currency. Use for grouped amounts instead of paging records. Invoice monetary amounts need an explicit status filter.", "Aggregate"),
             new Operation("compare_erp_data", "Compare the same metric across explicit date periods", "Compare"),
             new Operation("get_related_erp_records", "Follow one verified relationship", "Related"),
             new Operation("search_erp_knowledge", "Find verified ERP model and workflow facts", "search"),

@@ -85,6 +85,30 @@ class AiOrchestrationTest {
         verifyNoInteractions(orchestrator);
     }
 
+    @Test void simpleSupportTicketCountUsesAuthorizedAggregate() {
+        var supportScope = new AccessContext("tenant-a", "user-a", "role-a", Set.of("support.view"),
+                Set.of("chatbot"), List.of("branch-a"), "branch-a");
+        var dataGateway = mock(AiExecutionGateway.class);
+        var orchestrator = mock(AiToolOrchestrator.class);
+        var result = new ObjectMapper().createObjectNode().put("operation", "aggregate_erp_data")
+                .put("status", "SUCCESS").put("resource", "support_tickets");
+        result.putArray("data").addObject().put("value", 1);
+        when(access.resolve(principal, "branch-a", AiModels.Intent.UNSUPPORTED)).thenReturn(supportScope);
+        when(conversations.resolveId(any(), eq(supportScope))).thenReturn("conversation-a");
+        when(conversations.history("conversation-a", supportScope)).thenReturn(List.of());
+        when(provider.model()).thenReturn("test-model");
+        when(dataGateway.executeStructured(eq("aggregate_erp_data"), any(), eq(supportScope))).thenReturn(result);
+        var answer = new AiAssistantService(access, conversations, audit, limits, provider, dataGateway,
+                new AppProperties.Ai(), orchestrator).chat(principal, "how many supports tickets", null, "branch-a");
+        assertEquals("aggregate_erp_data", answer.source().tool());
+        assertTrue(answer.message().contains("1 support ticket"));
+        assertTrue(answer.message().contains("visible to you"));
+        verify(dataGateway).executeStructured(eq("aggregate_erp_data"),
+                argThat(args -> "support_tickets".equals(args.path("resource").asText())
+                        && "count".equals(args.path("metric").asText())), eq(supportScope));
+        verifyNoInteractions(orchestrator);
+    }
+
     @Test void simplePosSalesQuestionUsesVerifiedReceiptTotalWithoutModelRounds() {
         var posScope = new AccessContext("tenant-a", "user-a", "role-a", Set.of("pos.view"),
                 Set.of("chatbot", "pos"), List.of("branch-a"), "branch-a");

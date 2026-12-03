@@ -2,7 +2,7 @@
 
 ## Decision
 
-**NOT READY — BLOCKERS REMAIN.** This file records source and local test evidence; it is not a production approval. The verified data engine covers 24 of 88 catalog resources, live Gemini quality has not been measured against the corpus, the draft handoff has no authoritative AI confirmation service, and no staging, browser accessibility, load, or rollback rehearsal has been completed.
+**NOT READY — BLOCKERS REMAIN.** This file records source and local test evidence; it is not a production approval. The verified data engine covers 26 of 88 catalog resources, live Gemini quality has not been measured against the corpus, the draft handoff has no authoritative AI confirmation service, and no staging, browser accessibility, load, or rollback rehearsal has been completed.
 
 ### Repair update, 2026-11-30
 
@@ -24,13 +24,13 @@ The provider key stays in the backend. Provider response bodies are capped at 25
 
 ## Resource coverage
 
-`ErpResourceRegistry.coverage()` is the executable inventory: **88 catalog names, 24 validated, 17 fully queryable within safe fields, 7 partial, 64 unsupported**. This is field-limited coverage, not full ERP functional coverage.
+`ErpResourceRegistry.coverage()` is the executable inventory: **88 catalog names, 26 validated, 19 fully queryable within safe fields, 7 partial, 62 unsupported**. This is field-limited coverage, not full ERP functional coverage.
 
 | Status | Resources | Limit |
 |---|---|---|
 | Full within approved fields | customers, suppliers, leads, sales quotations, sales orders, deliveries, sales returns, purchase requests, purchase orders, goods receipts, purchase returns, warehouses, stock locations, stock balances, stock movements, attendance, projects | Only declared scalar fields and verified relationships; no arbitrary collections. |
 | Partial | products, opportunities, expenses, employees, sales invoices, purchase invoices, credit notes | Currency, sensitive HR fields, and net revenue or cash semantics restrict aggregation. |
-| Unsupported or intentionally restricted | 64 remaining catalog names, including payroll, POS, web orders, payments, documents, support, notifications and audit logs | Absent from dynamic discovery until collection, field, branch and record-level rules are validated. |
+| Unsupported or intentionally restricted | 62 remaining catalog names, including payroll, POS, web orders, payments, documents, notifications and audit logs | Absent from dynamic discovery until collection, field, branch and record-level rules are validated. |
 
 The exact unsupported names and reasons come from the registry. An unsupported query must ask for clarification or say the resource is unavailable; it must never synthesize an answer.
 
@@ -47,7 +47,7 @@ Initial release gates: all 20 critical scenarios pass authorization, business co
 | Capability | Status | Evidence or limitation |
 |---|---|---|
 | Conversation history and current-scope isolation | PARTIAL | Repository and integration tests; no browser end-to-end run. |
-| Dynamic discovery, query, filter and aggregation | PARTIAL | 24 validated resources; isolated PostgreSQL tests cover newly added records and branch scope. |
+| Dynamic discovery, query, filter and aggregation | PARTIAL | 26 validated resources; isolated PostgreSQL tests cover newly added records and branch scope. |
 | Financial exactness for supported sample calculations | PARTIAL | Decimal and currency assertions for synthetic invoices; net revenue and cash flow unsupported. |
 | Gemini function calling | PARTIAL | Mock protocol tests; live corpus not run. |
 | MCP authenticated transport | PARTIAL | Local HTTP integration tests; deployment proxy and concurrent restart behavior not rehearsed. |
