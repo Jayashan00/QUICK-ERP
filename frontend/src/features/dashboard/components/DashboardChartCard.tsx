@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Area,
   AreaChart,
@@ -8,7 +8,6 @@ import {
   Cell,
   Pie,
   PieChart,
-  ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
@@ -18,6 +17,44 @@ import { EmptyState } from '@/shared/components/feedback/EmptyState';
 import type { DashboardChartData } from '../types/dashboard';
 
 const CHART_COLORS = ['#00b85c', '#5b21b6', '#7c3aed', '#f97316', '#0284c7'];
+
+function MeasuredChart({ children }: { children: (width: number, height: number) => ReactNode }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    let frameId: number | undefined;
+
+    const measure = () => {
+      const { width, height } = container.getBoundingClientRect();
+      const nextWidth = Math.floor(width);
+      const nextHeight = Math.floor(height);
+      setSize((previous) => previous.width === nextWidth && previous.height === nextHeight
+        ? previous
+        : { width: nextWidth, height: nextHeight });
+    };
+
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (frameId !== undefined) cancelAnimationFrame(frameId);
+      frameId = requestAnimationFrame(measure);
+    });
+    observer.observe(container);
+    return () => {
+      if (frameId !== undefined) cancelAnimationFrame(frameId);
+      observer.disconnect();
+    };
+  }, []);
+
+  return (
+    <div ref={containerRef} className="h-full w-full min-w-0">
+      {size.width > 0 && size.height > 0 && children(size.width, size.height)}
+    </div>
+  );
+}
 
 interface Props {
   title: string;
@@ -129,8 +166,9 @@ export function DashboardChartCard({
           aria-label={`${title}. ${data.map((row) => `${row.label}: ${format(row.value)}`).join('; ')}`}
         >
           <div className="relative h-56 min-w-0 sm:col-span-3">
-            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-              <PieChart accessibilityLayer>
+            <MeasuredChart>
+              {(width, height) => (
+                <PieChart width={width} height={height} accessibilityLayer>
                 {tooltip}
                 <Pie
                   data={data}
@@ -146,8 +184,9 @@ export function DashboardChartCard({
                     <Cell key={row.label} fill={CHART_COLORS[index % CHART_COLORS.length]} />
                   ))}
                 </Pie>
-              </PieChart>
-            </ResponsiveContainer>
+                </PieChart>
+              )}
+            </MeasuredChart>
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
               <span className="text-xl font-bold text-slate-900">{axis(totalValue)}</span>
               <span className="text-[11px] font-semibold text-slate-600">Total</span>
@@ -175,7 +214,7 @@ export function DashboardChartCard({
         </div>
       ) : (
         <div
-          className="h-60 min-w-0 flex-1"
+          className="h-60 min-h-60 min-w-0 flex-1"
           role="img"
           aria-label={`${title}. ${data
             .map(
@@ -186,9 +225,9 @@ export function DashboardChartCard({
             )
             .join('; ')}`}
         >
-          <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-            {kind === 'area' ? (
-              <AreaChart data={data} margin={{ top: 8, right: 14, left: -8, bottom: 8 }} accessibilityLayer>
+          <MeasuredChart>
+            {(width, height) => kind === 'area' ? (
+              <AreaChart width={width} height={height} data={data} margin={{ top: 8, right: 14, left: -8, bottom: 8 }} accessibilityLayer>
                 <defs>
                   <linearGradient id="tenantAreaFill" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#7045c2" stopOpacity={0.35} />
@@ -246,6 +285,8 @@ export function DashboardChartCard({
               </AreaChart>
             ) : (
               <BarChart
+                width={width}
+                height={height}
                 data={data}
                 layout="vertical"
                 margin={{ top: 0, right: 16, left: 4, bottom: 4 }}
@@ -262,10 +303,10 @@ export function DashboardChartCard({
                 <YAxis
                   type="category"
                   dataKey="label"
-                  width={115}
+                  width={width < 380 ? 84 : 115}
                   axisLine={false}
                   tickLine={false}
-                  tick={{ fontSize: 12, fill: '#1e293b', fontWeight: 500 }}
+                  tick={{ fontSize: width < 380 ? 11 : 12, fill: '#1e293b', fontWeight: 500 }}
                 />
                 {tooltip}
                 {secondaryLabel ? (
@@ -294,7 +335,7 @@ export function DashboardChartCard({
                 )}
               </BarChart>
             )}
-          </ResponsiveContainer>
+          </MeasuredChart>
         </div>
       )}
     </section>

@@ -102,10 +102,10 @@ public final class AiDataTools {
             if ("security".equals(sensitivity) && !permissions.matches("audit.security.view")) return false;
             return !"sensitive".equals(sensitivity) || permissions.matches("audit.sensitive.view");
         }
+        if ("support.tickets".equals(collection))
+            return scope.tenantId().equals(text(row, "tenantId"))
+                    && ("role-001".equals(scope.roleId()) || scope.userId().equals(text(row.path("createdBy"), "id")));
         if (!genericBranchAllowed(row, scope)) return false;
-        if ("support.tickets".equals(collection) && !permissions.matches("support.manage")) {
-            return scope.userId().equals(text(row.path("createdBy"), "id"));
-        }
         if ("notifications.records".equals(collection)) {
             String required = text(row, "requiredPermission");
             if (!required.isBlank() && !permissions.matches(required)) return false;

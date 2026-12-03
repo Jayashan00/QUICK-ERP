@@ -85,7 +85,7 @@ app:
     provider-timeout-seconds: ${AI_PROVIDER_TIMEOUT_SECONDS:30}
     max-input-characters: ${AI_MAX_INPUT_CHARACTERS:2000}
     max-output-tokens: ${AI_MAX_OUTPUT_TOKENS:1024}
-    max-tool-rounds: ${AI_MAX_TOOL_ROUNDS:5}
+    max-tool-rounds: ${AI_MAX_TOOL_ROUNDS:8}
     max-tool-calls: ${AI_MAX_TOOL_CALLS:12}
     max-parallel-tools: ${AI_MAX_PARALLEL_TOOLS:3}
     max-response-data-bytes: ${AI_MAX_RESPONSE_DATA_BYTES:100000}

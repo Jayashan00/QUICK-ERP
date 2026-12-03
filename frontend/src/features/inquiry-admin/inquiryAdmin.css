@@ -11,7 +11,7 @@
 .inquiry-admin-content { width: 100%; margin: 0 auto; padding: .5rem 0 1.2rem; }
 .inquiry-local-notice { display: flex; align-items: flex-start; gap: .55rem; margin-top: 1rem; border: 1px solid #e0d6ef; border-radius: .45rem; background: #f0eafa; padding: .75rem .85rem; color: #5d4b77; font-size: .72rem; line-height: 1.5; }
 .inquiry-local-notice svg { flex: 0 0 auto; margin-top: .05rem; color: #7045c2; }
-.inquiry-page-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; }
+.inquiry-page-heading { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem; }
 .inquiry-page-heading h1 { margin-top: .2rem; color: #272136; font-size: 2rem; font-weight: 680; letter-spacing: -.05em; }
 .inquiry-page-heading > div > p:last-child { margin-top: .35rem; color: #777282; font-size: .82rem; }
 .inquiry-refresh { display: inline-flex; min-height: 2.5rem; align-items: center; gap: .45rem; border: 1px solid #ded9e5; border-radius: .4rem; background: white; padding: 0 .8rem; color: #554c64; font-size: .74rem; font-weight: 600; }

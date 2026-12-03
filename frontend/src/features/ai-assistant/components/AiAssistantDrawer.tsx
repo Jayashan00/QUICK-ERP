@@ -1,9 +1,10 @@
 import { formatDateTime } from '@/shared/utils/formatters';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowUpRight, History, Maximize2, Minimize2, Plus, RotateCcw, Send, Sparkles, Trash2, X } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
-import sophiyaAvatar from '@/assets/sophiya-avatar.jpg';
+import sophiyaAvatar from '@/assets/sophiya-avatar.png';
 import { useAuth } from '@/core/auth/auth-context';
 import { useBranch } from '@/core/branch/branch-context';
 import { usePermissions } from '@/core/permissions/permission-context';
@@ -14,22 +15,22 @@ import { AssistantResponse } from './AssistantResponse';
 
 type Suggestion = { question: string; module?: TenantModule; permissions: string[]; tenantAdminOnly?: boolean };
 const SUGGESTIONS: Suggestion[] = [
-  { question: 'Show posted invoice face amounts this month by currency.', module: 'sales', permissions: ['sales.view'] },
-  { question: 'Show stock balances and reorder levels.', module: 'inventory', permissions: ['inventory.stock.view'] },
-  { question: 'Show warehouses in my branch.', module: 'inventory', permissions: ['inventory.warehouses.view'] },
-  { question: 'Show overdue invoices.', module: 'sales', permissions: ['sales.view'] },
-  { question: 'Give me customer names and details.', module: 'customers', permissions: ['customers.view'] },
-  { question: 'How many suppliers do we have?', module: 'suppliers', permissions: ['suppliers.suppliers.view'] },
-  { question: 'Give me supplier names and details.', module: 'suppliers', permissions: ['suppliers.suppliers.view'] },
-  { question: 'Show employee names and designations.', module: 'hr', permissions: ['hr.employees.view'] },
-  { question: 'What are the latest purchase orders?', module: 'purchases', permissions: ['purchase.view'] },
+  { question: 'Show my latest sales invoices.', module: 'sales', permissions: ['sales.view'] },
+  { question: 'Show stock levels in my branch.', module: 'inventory', permissions: ['inventory.stock.view'] },
+  { question: 'What warehouses are in my branch?', module: 'inventory', permissions: ['inventory.warehouses.view'] },
+  { question: 'Which invoices are overdue?', module: 'sales', permissions: ['sales.view'] },
+  { question: 'Show customer names.', module: 'customers', permissions: ['customers.view'] },
+  { question: 'How many suppliers are there?', module: 'suppliers', permissions: ['suppliers.suppliers.view'] },
+  { question: 'Show supplier names.', module: 'suppliers', permissions: ['suppliers.suppliers.view'] },
+  { question: 'Show employee names.', module: 'hr', permissions: ['hr.employees.view'] },
+  { question: 'Show recent purchase orders.', module: 'purchases', permissions: ['purchase.view'] },
   { question: "Show this month's expenses.", module: 'finance', permissions: ['finance.expenses.view'] },
 ];
 
 const PLATFORM_SUGGESTIONS = [
-  'Explain how Quick ERP subscriptions work.',
+  'How do subscriptions work?',
   'How many active companies are there?',
-  'Show companies with expired subscriptions.',
+  'Which companies have expired subscriptions?',
 ];
 
 type LauncherDrag = {
@@ -39,7 +40,8 @@ type LauncherDrag = {
   moved: boolean;
 };
 
-const LAUNCHER_SIZE = 56;
+const MOBILE_LAUNCHER_SIZE = 64;
+const DESKTOP_LAUNCHER_SIZE = 80;
 const LAUNCHER_EDGE_GAP = 16;
 const DEFAULT_DRAWER_WIDTH = 580;
 const MIN_DRAWER_WIDTH = 380;
@@ -59,11 +61,8 @@ function readStoredDrawerWidth() {
 }
 
 function clampLauncherY(position: number) {
-  return Math.min(Math.max(LAUNCHER_EDGE_GAP, position), Math.max(LAUNCHER_EDGE_GAP, window.innerHeight - LAUNCHER_SIZE - LAUNCHER_EDGE_GAP));
-}
-
-function defaultLauncherY() {
-  return clampLauncherY(window.innerHeight - LAUNCHER_SIZE - 24);
+  const size = window.matchMedia('(min-width: 640px)').matches ? DESKTOP_LAUNCHER_SIZE : MOBILE_LAUNCHER_SIZE;
+  return Math.min(Math.max(LAUNCHER_EDGE_GAP, position), Math.max(LAUNCHER_EDGE_GAP, window.innerHeight - size - LAUNCHER_EDGE_GAP));
 }
 
 export function AiAssistantDrawer() {
@@ -72,6 +71,7 @@ export function AiAssistantDrawer() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [drawerWidth, setDrawerWidth] = useState<number>(readStoredDrawerWidth);
   const [isResizing, setIsResizing] = useState(false);
+  const [visibleViewport, setVisibleViewport] = useState<{ height: number; top: number } | null>(null);
   const resizeDragRef = useRef<{ pointerId: number; startX: number; startWidth: number } | null>(null);
   const { pathname } = useLocation();
   const { user } = useAuth();
@@ -102,7 +102,27 @@ export function AiAssistantDrawer() {
     [currentTenant, hasAnyPermission, pathname, user?.isSuperAdmin, user?.roleId]);
 
   useEffect(() => { drawerRef.current?.toggleAttribute('inert', !open); }, [open]);
-  useEffect(() => { if (open) inputRef.current?.focus(); }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const viewport = window.visualViewport;
+    const measure = () => {
+      const height = Math.round(viewport?.height ?? window.innerHeight);
+      const top = Math.round(viewport?.offsetTop ?? 0);
+      if (height > 0) setVisibleViewport((current) => current?.height === height && current.top === top ? current : { height, top });
+    };
+    measure();
+    viewport?.addEventListener('resize', measure);
+    viewport?.addEventListener('scroll', measure);
+    window.addEventListener('resize', measure);
+    return () => {
+      viewport?.removeEventListener('resize', measure);
+      viewport?.removeEventListener('scroll', measure);
+      window.removeEventListener('resize', measure);
+    };
+  }, [open]);
+  useEffect(() => {
+    if (open && window.matchMedia('(min-width: 640px)').matches) inputRef.current?.focus();
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const onEscape = (event: KeyboardEvent) => {
@@ -132,13 +152,13 @@ export function AiAssistantDrawer() {
   }, [messages, isLoading]);
 
   useEffect(() => {
-    setLauncherY(defaultLauncherY());
+    setLauncherY(null);
     dragRef.current = null;
   }, [pathname]);
 
   useEffect(() => {
     const keepLauncherVisible = () => {
-      setLauncherY((current) => current === null ? defaultLauncherY() : clampLauncherY(current));
+      setLauncherY((current) => (current === null ? null : clampLauncherY(current)));
       setDrawerWidth((current) => clampDrawerWidth(current));
     };
     window.addEventListener('resize', keepLauncherVisible);
@@ -218,7 +238,7 @@ export function AiAssistantDrawer() {
     void send(question);
   };
 
-  return (
+  return createPortal(
     <>
       <button
         type="button"
@@ -231,26 +251,46 @@ export function AiAssistantDrawer() {
         onPointerUp={finishLauncherDrag}
         onPointerCancel={finishLauncherDrag}
         style={launcherY !== null ? { top: launcherY } : undefined}
-        className={`group fixed right-6 z-40 flex h-14 w-14 touch-none cursor-pointer items-center justify-center rounded-full bg-white p-0.5 shadow-xl shadow-blue-900/20 ring-2 ring-blue-600/80 transition-all duration-200 hover:scale-105 hover:ring-blue-600 focus:outline-none focus:ring-4 focus:ring-blue-200 active:cursor-grabbing ${launcherY === null ? 'bottom-6' : ''} ${open ? 'pointer-events-none scale-90 opacity-0' : 'opacity-100'}`}
+        className={`group fixed right-4 z-40 flex h-16 w-16 touch-none cursor-pointer items-center justify-center bg-transparent transition-transform duration-200 hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7045c2] active:cursor-grabbing sm:right-5 sm:h-20 sm:w-20 ${launcherY === null ? 'bottom-4' : ''} ${open ? 'pointer-events-none scale-90 opacity-0' : 'opacity-100'}`}
         disabled={open}
         aria-hidden={open}
         aria-label="Open Sophiya AI Assistant"
         title="Ask Sophiya · drag up or down"
       >
-        <img
-          src={sophiyaAvatar}
-          alt="Sophiya"
-          draggable={false}
-          className="h-full w-full rounded-full object-cover object-top"
+        {/* Soft breathing purple aura behind the cutout */}
+        <span
+          aria-hidden="true"
+          className="sophiya-aura pointer-events-none absolute inset-1 rounded-full bg-[radial-gradient(circle,rgba(112,69,194,0.38)_0%,rgba(155,114,225,0.16)_52%,transparent_75%)] blur-md transition-opacity duration-200 group-hover:opacity-95"
         />
-        <span className="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 border-white bg-emerald-500 shadow-sm" aria-hidden="true" />
+
+        {/* Floating hover greeting pill above the avatar */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute right-0 bottom-full mb-2 hidden translate-y-1.5 items-center whitespace-nowrap rounded-full border border-[#d2bbf7]/80 bg-[#18122b]/95 px-3 py-1 text-xs font-medium text-white opacity-0 shadow-lg backdrop-blur-sm transition-all duration-200 group-hover:translate-y-0 group-hover:opacity-100 sm:inline-flex"
+        >
+          Ask Sophiya
+        </span>
+
+        {/* Animated avatar cutout */}
+        <span className="sophiya-launcher-float relative flex h-full w-full items-center justify-center">
+          <img
+            src={sophiyaAvatar}
+            alt="Sophiya"
+            draggable={false}
+            className="h-full w-full object-contain drop-shadow-[0_8px_16px_rgba(112,69,194,0.3)] transition-all duration-200 group-hover:drop-shadow-[0_10px_22px_rgba(112,69,194,0.45)]"
+          />
+        </span>
       </button>
 
       {open && <div className="fixed inset-0 z-40 bg-slate-950/30 backdrop-blur-[1px] sm:bg-slate-950/10" onClick={() => setOpen(false)} aria-hidden="true" />}
       <aside
         ref={drawerRef}
-        style={!isFullscreen ? { width: `min(100vw, ${drawerWidth}px)` } : undefined}
-        className={`fixed z-50 flex flex-col bg-white shadow-2xl shadow-slate-900/15 ${isResizing ? 'select-none transition-none' : 'transition-[transform,width] duration-200 motion-reduce:transition-none'} ${isFullscreen ? 'inset-0 w-full max-w-none border-l-0' : 'inset-y-0 right-0 max-w-full border-l border-slate-200/90'} ${open ? 'translate-x-0' : 'translate-x-full'}`}
+        style={{
+          '--sophiya-drawer-width': `${drawerWidth}px`,
+          '--sophiya-mobile-height': visibleViewport ? `${visibleViewport.height}px` : '100dvh',
+          '--sophiya-mobile-top': visibleViewport ? `${visibleViewport.top}px` : '0px',
+        } as CSSProperties}
+        className={`fixed top-[var(--sophiya-mobile-top)] z-50 flex h-[var(--sophiya-mobile-height)] min-h-0 flex-col bg-white shadow-2xl shadow-slate-900/15 sm:top-0 sm:bottom-0 sm:h-auto ${isResizing ? 'select-none transition-none' : 'transition-[transform,width] duration-200 motion-reduce:transition-none'} ${isFullscreen ? 'inset-x-0 w-full max-w-none border-l-0' : 'right-0 w-screen max-w-full border-l border-slate-200/90 sm:w-[var(--sophiya-drawer-width)]'} ${open ? 'translate-x-0' : 'translate-x-full'}`}
         role="dialog"
         aria-modal={open}
         aria-hidden={!open}
@@ -272,27 +312,27 @@ export function AiAssistantDrawer() {
             <div className={`mx-auto h-full w-1 transition-colors ${isResizing ? 'bg-blue-600' : 'bg-transparent group-hover/resize:bg-blue-400/70'}`} />
           </div>
         )}
-        <header className="flex items-center justify-between border-b border-slate-200/80 bg-white/95 px-5 py-3.5 backdrop-blur-md">
-          <div className="flex min-w-0 items-center gap-3.5">
-            <div className="relative h-11 w-11 shrink-0 rounded-full p-0.5 ring-2 ring-blue-500/25">
+        <header className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200/80 bg-white/95 px-3.5 py-3 backdrop-blur-md sm:px-5 sm:py-3.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3.5">
+            <div className="relative h-9 w-9 shrink-0 rounded-full bg-purple-50 p-0.5 ring-2 ring-blue-500/25 sm:h-11 sm:w-11">
               <img
                 src={sophiyaAvatar}
                 alt="Sophiya avatar"
                 className="h-full w-full rounded-full object-cover object-top"
               />
-              <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white bg-emerald-500" aria-hidden="true" />
+              <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-500 sm:h-3 sm:w-3" aria-hidden="true" />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <h2 className="text-base font-semibold tracking-tight text-slate-900">Sophiya</h2>
+                <h2 className="text-sm font-semibold tracking-tight text-slate-900 sm:text-base">Sophiya</h2>
               </div>
-              <p className="max-w-52 truncate text-xs text-slate-500">
+              <p className="truncate text-[11px] text-slate-500 sm:text-xs">
                 {isHistoryOpen ? 'Recent conversations' : conversationId ? 'Active session' : 'Ready to help'}
                 {currentBranch ? ` · ${currentBranch.name}` : ''}
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
             <button
               type="button"
               onClick={() => setHistoryOpen(!isHistoryOpen)}
@@ -322,12 +362,12 @@ export function AiAssistantDrawer() {
             >
               <Trash2 className="h-4 w-4" />
             </button>
-            <div className="mx-1 h-5 w-px bg-slate-200" aria-hidden="true" />
+            <div className="mx-1 hidden h-5 w-px bg-slate-200 sm:block" aria-hidden="true" />
             <button
               type="button"
               onClick={() => setIsFullscreen((prev) => !prev)}
               title={isFullscreen ? 'Exit full screen' : 'Full screen'}
-              className={`rounded-xl p-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${isFullscreen ? 'bg-blue-50 text-blue-700' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700'}`}
+              className={`hidden rounded-xl p-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 sm:inline-flex ${isFullscreen ? 'bg-blue-50 text-blue-700' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700'}`}
               aria-label={isFullscreen ? 'Exit full screen' : 'Full screen'}
               aria-pressed={isFullscreen}
             >
@@ -345,7 +385,7 @@ export function AiAssistantDrawer() {
           </div>
         </header>
 
-        <div ref={scrollRef} className="flex-1 overflow-y-auto bg-gradient-to-b from-slate-50/90 to-slate-100/60 px-4 py-5 sm:px-5" aria-live="polite">
+        <div ref={scrollRef} className="min-h-0 min-w-0 flex-1 overscroll-contain overflow-x-hidden overflow-y-auto bg-gradient-to-b from-slate-50/90 to-slate-100/60 px-3 py-4 sm:px-5 sm:py-5" aria-live="polite">
           <div className={`space-y-4 ${isFullscreen ? 'mx-auto w-full max-w-4xl' : ''}`}>
           {isHistoryOpen && (
             <section aria-label="Recent conversations" className="space-y-2.5">
@@ -474,7 +514,7 @@ export function AiAssistantDrawer() {
                       onSuggestion={(question) => { void send(question); }}
                     />
                   ) : (
-                    <div className={`max-w-[82%] rounded-2xl rounded-br-sm bg-gradient-to-br from-blue-600 to-blue-700 px-4 py-2.5 text-[13.5px] leading-6 text-white shadow-sm shadow-blue-900/15 ${message.failed ? 'opacity-60' : ''}`}>
+                    <div className={`max-w-[88%] break-words rounded-2xl rounded-br-sm bg-gradient-to-br from-blue-600 to-blue-700 px-3.5 py-2.5 text-[13.5px] leading-6 text-white shadow-sm shadow-blue-900/15 sm:max-w-[82%] sm:px-4 ${message.failed ? 'opacity-60' : ''}`}>
                       <p className="whitespace-pre-wrap">{message.content}</p>
                     </div>
                   )}
@@ -534,9 +574,9 @@ export function AiAssistantDrawer() {
         </div>
 
         {!isHistoryOpen && (
-          <footer className="border-t border-slate-200/80 bg-white px-4 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:px-5">
+          <footer className="mt-auto shrink-0 border-t border-slate-200/80 bg-white px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-3.5">
             <div className={isFullscreen ? 'mx-auto w-full max-w-4xl' : ''}>
-            <div className="flex items-end gap-2 rounded-2xl border border-slate-200 bg-slate-50/60 p-2 shadow-inner transition focus-within:border-blue-500 focus-within:bg-white focus-within:ring-4 focus-within:ring-blue-500/10">
+            <div className="flex items-end gap-2 rounded-2xl border border-slate-200 bg-slate-50/60 p-1.5 shadow-inner transition focus-within:border-blue-500 focus-within:bg-white focus-within:ring-4 focus-within:ring-blue-500/10 sm:p-2">
               <textarea
                 ref={inputRef}
                 value={draft}
@@ -545,7 +585,7 @@ export function AiAssistantDrawer() {
                 rows={1}
                 maxLength={2000}
                 placeholder="Ask Sophiya about sales, stock, HR…"
-                className="max-h-28 min-h-10 flex-1 resize-none border-0 bg-transparent px-2.5 py-2 text-sm text-slate-900 outline-none placeholder:text-slate-400"
+                className="max-h-28 min-h-10 flex-1 resize-none border-0 bg-transparent px-2.5 py-2 text-base text-slate-900 outline-none placeholder:text-slate-400 sm:text-sm"
               />
               <button
                 type="button"
@@ -565,6 +605,7 @@ export function AiAssistantDrawer() {
           </footer>
         )}
       </aside>
-    </>
+    </>,
+    document.body,
   );
 }

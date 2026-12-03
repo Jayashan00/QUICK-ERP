@@ -46,7 +46,7 @@ export function BranchSwitcher() {
         <div
           role="listbox"
           aria-label="Available branches"
-          className="absolute right-0 top-[calc(100%+8px)] z-50 w-64 overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl"
+          className="absolute right-0 top-[calc(100%+8px)] z-50 w-[min(16rem,calc(100vw-1.5rem))] overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl"
         >
           <div className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
             Operating branch

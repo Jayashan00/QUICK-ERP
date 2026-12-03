@@ -52,6 +52,14 @@ class ErpQueryEngineIntegrationTest {
             put(c,"tenant-a","core.branches","branch-a","{\"id\":\"branch-a\",\"tenantId\":\"tenant-a\",\"name\":\"Colombo\",\"code\":\"CMB\"}",false);
             put(c,"tenant-a","core.branches","branch-b","{\"id\":\"branch-b\",\"tenantId\":\"tenant-a\",\"name\":\"Kandy\",\"code\":\"KDY\"}",false);
             put(c,"tenant-a","customers.records","customer-b","{\"id\":\"customer-b\",\"tenantId\":\"tenant-a\",\"branchId\":\"branch-b\",\"name\":\"Other branch\"}",false);
+            put(c,"tenant-a","settings.departments","dept-engineering","{\"id\":\"dept-engineering\",\"tenantId\":\"tenant-a\",\"branchId\":\"branch-a\",\"name\":\"Engineering\",\"code\":\"ENG\",\"status\":\"active\",\"description\":\"Private note\"}",false);
+            put(c,"tenant-a","settings.departments","dept-marketing","{\"id\":\"dept-marketing\",\"tenantId\":\"tenant-a\",\"name\":\"Marketing\",\"code\":\"MAR\",\"status\":\"active\"}",false);
+            put(c,"tenant-a","settings.departments","dept-accounting","{\"id\":\"dept-accounting\",\"tenantId\":\"tenant-a\",\"branchId\":\"branch-a\",\"name\":\"Accounting\",\"code\":\"ACC\",\"status\":\"active\"}",false);
+            put(c,"tenant-a","settings.departments","dept-hr","{\"id\":\"dept-hr\",\"tenantId\":\"tenant-a\",\"branchId\":\"branch-b\",\"name\":\"Human Resources\",\"code\":\"HR\",\"status\":\"active\"}",false);
+            put(c,"tenant-b","settings.departments","dept-other","{\"id\":\"dept-other\",\"tenantId\":\"tenant-b\",\"name\":\"Other tenant\"}",false);
+            put(c,"tenant-a","support.tickets","ticket-a","{\"id\":\"ticket-a\",\"tenantId\":\"tenant-a\",\"branchId\":\"branch-a\",\"ticketNumber\":\"SUP-1\",\"subject\":\"My ticket\",\"description\":\"Private support details\",\"status\":\"new\",\"createdBy\":{\"id\":\"user-a\"}}",false);
+            put(c,"tenant-a","support.tickets","ticket-b","{\"id\":\"ticket-b\",\"tenantId\":\"tenant-a\",\"branchId\":\"branch-b\",\"ticketNumber\":\"SUP-2\",\"subject\":\"Other user ticket\",\"status\":\"new\",\"createdBy\":{\"id\":\"user-b\"}}",false);
+            put(c,"tenant-b","support.tickets","ticket-other","{\"id\":\"ticket-other\",\"tenantId\":\"tenant-b\",\"ticketNumber\":\"SUP-3\",\"subject\":\"Other tenant ticket\",\"createdBy\":{\"id\":\"user-a\"}}",false);
             put(c,"tenant-b","customers.records","customer-other","{\"id\":\"customer-other\",\"tenantId\":\"tenant-b\",\"branchId\":\"branch-a\",\"name\":\"Other tenant\"}",false);
             put(c,"tenant-a","customers.records","deleted","{\"id\":\"deleted\",\"tenantId\":\"tenant-a\",\"branchId\":\"branch-a\",\"name\":\"Deleted\"}",true);
             put(c,"tenant-a","customers.records","__order__","[\"customer-a\",\"customer-b\"]",false);
@@ -99,6 +107,39 @@ class ErpQueryEngineIntegrationTest {
         try (Connection c=source.getConnection();Statement s=c.createStatement()) {s.execute("DROP SCHEMA " + schema + " CASCADE");}
     }
     private Filter f(String field,String op,String json) throws Exception {return new Filter(field,op,mapper.readTree(json));}
+
+    @Test void departmentsUseTheirOwnTenantRecordsAndEitherPageViewPermission() {
+        for (String permission : List.of("settings.departments.view", "hr.departments.view")) {
+            var departmentScope = new AccessContext(scope.tenantId(),scope.userId(),scope.roleId(),Set.of(permission),
+                    Set.of("chatbot","hr"),List.of("branch-a"),"branch-a");
+            var rows = engine.query(new Query("departments", List.of("name","code"), List.of(), "and",
+                    List.of(), null, 25, 0, null), departmentScope);
+            assertEquals(4, rows.path("count").asInt());
+            assertTrue(rows.toString().contains("Marketing"));
+            assertTrue(rows.toString().contains("Accounting"));
+            assertFalse(rows.toString().contains("Other tenant"));
+            assertFalse(rows.toString().contains("Private note"));
+        }
+        assertEquals(404, assertThrows(ApiException.class, () -> engine.schema("departments", scope)).getStatus());
+    }
+
+    @Test void supportTicketCountMatchesPageVisibilityWithoutExposingDetails() {
+        var member = new AccessContext("tenant-a","user-a","role-a",Set.of("support.view"),
+                Set.of("chatbot"),List.of("branch-a"),"branch-a");
+        var admin = new AccessContext("tenant-a","admin-a","role-001",Set.of("support.view"),
+                Set.of("chatbot"),List.of("branch-a"),"branch-a");
+        var query = new Query("support_tickets", null, List.of(), "and", List.of(), null, 25, 0, null);
+        var ownRows = engine.query(query, member);
+        assertEquals(1, ownRows.path("count").asInt());
+        assertFalse(ownRows.toString().contains("Other user ticket"));
+        assertFalse(ownRows.toString().contains("Private support details"));
+        assertEquals(2, engine.query(query, admin).path("count").asInt());
+        assertEquals(1, engine.aggregate(new Aggregate("support_tickets", List.of(), "and", List.of(),
+                "count", null, null, null), member).path("data").get(0).path("value").asInt());
+        assertEquals(2, engine.aggregate(new Aggregate("support_tickets", List.of(), "and", List.of(),
+                "count", null, null, null), admin).path("data").get(0).path("value").asInt());
+        assertEquals(404, assertThrows(ApiException.class, () -> engine.schema("support_tickets", scope)).getStatus());
+    }
 
     @Test void newResourcesRespectBranchPermissionsAndFieldAllowlist() {
         var requests = engine.query(new Query("purchase_requests", null, List.of(), "and", List.of(), null, 25, 0, null), scope);

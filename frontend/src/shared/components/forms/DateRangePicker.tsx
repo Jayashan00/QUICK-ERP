@@ -44,7 +44,7 @@ export function DateRangePicker({
           id={startId}
           name={startName}
           type="date"
-          className={cn(controlBase, 'pl-9 text-xs', error && controlError)}
+          className={cn(controlBase, 'pl-9 text-base sm:text-xs', error && controlError)}
           value={startDate}
           disabled={disabled}
           required={required}
@@ -64,7 +64,7 @@ export function DateRangePicker({
           id={endId}
           name={endName}
           type="date"
-          className={cn(controlBase, 'pl-9 text-xs', error && controlError)}
+          className={cn(controlBase, 'pl-9 text-base sm:text-xs', error && controlError)}
           value={endDate}
           disabled={disabled}
           required={required}

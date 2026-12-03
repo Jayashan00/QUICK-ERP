@@ -40,7 +40,7 @@ The AI settings are server-side environment variables:
 | `AI_PROVIDER_TIMEOUT_SECONDS` | 30 | Provider HTTP request timeout |
 | `AI_MAX_INPUT_CHARACTERS` | 2000 | Message length limit |
 | `AI_MAX_OUTPUT_TOKENS` | 1024 | Provider output token limit |
-| `AI_MAX_TOOL_ROUNDS` / `AI_MAX_TOOL_CALLS` | 5 / 12 | Tool loop limits |
+| `AI_MAX_TOOL_ROUNDS` / `AI_MAX_TOOL_CALLS` | 8 / 12 | Tool loop limits |
 | `AI_MAX_PARALLEL_TOOLS` | 3 | Maximum independent calls per round |
 | `AI_TOTAL_REQUEST_TIMEOUT_MS` | 60000 | Whole tool request deadline |
 | `AI_MAX_RESPONSE_DATA_BYTES` | 100000 | Tool result budget |

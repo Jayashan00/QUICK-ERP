@@ -102,7 +102,7 @@ public class AppProperties {
         private int queryTimeoutMs = 3000;
         private int queryMaxFilters = 10;
         private int queryMaxAggregationGroups = 100;
-        private int maxToolRounds = 5;
+        private int maxToolRounds = 8;
         private int maxToolCalls = 12;
         private int maxParallelTools = 3;
         private int maxResponseDataBytes = 100000;

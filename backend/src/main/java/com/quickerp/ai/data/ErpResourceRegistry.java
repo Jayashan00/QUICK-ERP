@@ -44,9 +44,12 @@ public final class ErpResourceRegistry {
     }
     public static boolean allowed(Resource resource, AccessContext scope) {
         if (scope == null || "platform".equals(scope.tenantId()) || !scope.enabledModules().contains("chatbot")) return false;
-        if (!scope.enabledModules().contains(resource.module())
+        if (resource.module() != null && !scope.enabledModules().contains(resource.module())
                 && !("inventory".equals(resource.module()) && scope.enabledModules().contains("stock"))) return false;
-        return Permissions.of(scope.permissions()).matches(resource.permission());
+        Permissions permissions = Permissions.of(scope.permissions());
+        if ("departments".equals(resource.key()))
+            return permissions.matches("settings.departments.view") || permissions.matches("hr.departments.view");
+        return permissions.matches(resource.permission());
     }
     public static Coverage coverage() {
         Map<String, String> reasons = new LinkedHashMap<>();
@@ -100,6 +103,10 @@ public final class ErpResourceRegistry {
                 "id:t:s,branchId:t,warehouseId:t,locationId:t,productId:t,type:t,quantity:n:a,referenceNumber:t:s,createdAt:d");
         add(out, "employees", "Employees", "hr.employees", "hr", "hr.employees.view", true, null,
                 "id:t:s,branchId:t,employeeCode:t:s,firstName:t:s,lastName:t:s,departmentId:t,departmentName:t,designationId:t,designationName:t,status:t,dateOfJoining:d");
+        add(out, "departments", "Departments", "settings.departments", "hr", "settings.departments.view", false, null,
+                "id:t:s,code:t:s,name:t:s,branchId:t,branchName:t,status:t,createdAt:d");
+        add(out, "support_tickets", "Support tickets", "support.tickets", null, "support.view", false, null,
+                "id:t:s,ticketNumber:t:s,subject:t:s,branchId:t,category:t,priority:t,status:t,createdAt:d,updatedAt:d");
         add(out, "attendance", "Attendance", "hr.attendance", "hr", "hr.attendance.view", true, null,
                 "id:t:s,branchId:t,employeeId:t,date:d,status:t,source:t,overtimeHours:n:a");
         add(out, "expenses", "Expense records", "accounting.expenses", "finance", "finance.expenses.view", true, null,
