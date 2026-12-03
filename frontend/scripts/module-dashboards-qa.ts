@@ -113,5 +113,10 @@ const panel = await readFile('src/features/dashboard/components/ModuleDashboard.
 assert.ok(panel.includes('Skeleton') && panel.includes('query.isError') && panel.includes('EmptyState'), 'loading/error/empty states');
 assert.ok(panel.includes('lg:grid-cols-2') && panel.includes('min-w-0'), 'responsive grid contains charts');
 const chart = await readFile('src/features/dashboard/components/DashboardChartCard.tsx', 'utf8');
-assert.ok(chart.includes('ResponsiveContainer') && chart.includes('aria-label') && chart.includes('accessibilityLayer') && chart.includes('secondaryLabel'), 'responsive accessible multi-series charts');
+const responsiveSizing = chart.includes('ResponsiveContainer') || (
+  chart.includes('ResizeObserver')
+  && chart.includes('size.width > 0 && size.height > 0')
+  && chart.includes('width={width} height={height}')
+);
+assert.ok(responsiveSizing && chart.includes('aria-label') && chart.includes('accessibilityLayer') && chart.includes('secondaryLabel'), 'responsive accessible multi-series charts');
 console.log('Module dashboard QA passed for all 11 applicable overviews. Browser visual QA is separate.');
