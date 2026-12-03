@@ -392,7 +392,7 @@ export function StockBalancesPage() {
                   <div className="font-semibold text-slate-900">
                     {group.label}
                   </div>
-                  <div className="mt-2 grid grid-cols-3 gap-2 text-xs text-slate-600">
+                  <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-slate-600 sm:grid-cols-3">
                     <span>{group.totalSkus} SKUs</span>
                     <span>{group.onHand} on hand</span>
                     <span>{group.available} available</span>

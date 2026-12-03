@@ -84,7 +84,7 @@ export function DashboardPage() {
       <Button variant="secondary" onClick={() => void handleRefresh()} disabled={isFetching || isRefreshing} isLoading={isRefreshing} className="rounded-xl border-white/80 bg-white/80 shadow-xs backdrop-blur-md hover:bg-white" leftIcon={<RefreshCw size={15} className={isRefreshing ? 'animate-spin' : ''} aria-hidden="true" />}>Refresh</Button>
     </>} />
     {period === 'custom' && (
-      <div className="glass-card mb-6 inline-flex rounded-2xl p-3">
+      <div className="glass-card mb-6 flex w-full rounded-2xl p-3 sm:inline-flex sm:w-auto">
         <DateRangePicker startDate={custom.dateFrom} endDate={custom.dateTo} onStartDateChange={dateFrom => setCustom(value => ({ ...value, dateFrom }))} onEndDateChange={dateTo => setCustom(value => ({ ...value, dateTo }))} />
       </div>
     )}

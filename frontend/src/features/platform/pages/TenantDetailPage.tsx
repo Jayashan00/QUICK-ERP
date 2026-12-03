@@ -1307,14 +1307,14 @@ export function TenantDetailPage() {
               </div>
             )}
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-              <div className="flex justify-between items-center pb-3 border-b border-slate-200">
-                <div>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+                <div className="min-w-0">
                   <strong className="text-base font-bold text-slate-900">{tenant.name}</strong>
-                  <p className="text-xs text-slate-500">{tenant.subdomain}.vyro.cloud</p>
+                  <p className="truncate text-xs text-slate-500">{tenant.subdomain}.vyro.cloud</p>
                 </div>
                 <StatusBadge status={tenant.onboarding.invoice.status} />
               </div>
-              <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+              <div className="mt-3 grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
                 <div>
                   <span className="text-slate-500">Invoice Number:</span>{' '}
                   <strong className="text-slate-900 font-mono">{tenant.onboarding.invoice.invoiceNumber}</strong>

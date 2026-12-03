@@ -25,6 +25,7 @@ function MeasuredChart({ children }: { children: (width: number, height: number)
   useLayoutEffect(() => {
     const container = containerRef.current;
     if (!container) return;
+    let frameId: number | undefined;
 
     const measure = () => {
       const { width, height } = container.getBoundingClientRect();
@@ -37,9 +38,15 @@ function MeasuredChart({ children }: { children: (width: number, height: number)
 
     measure();
     if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(measure);
+    const observer = new ResizeObserver(() => {
+      if (frameId !== undefined) cancelAnimationFrame(frameId);
+      frameId = requestAnimationFrame(measure);
+    });
     observer.observe(container);
-    return () => observer.disconnect();
+    return () => {
+      if (frameId !== undefined) cancelAnimationFrame(frameId);
+      observer.disconnect();
+    };
   }, []);
 
   return (
@@ -296,10 +303,10 @@ export function DashboardChartCard({
                 <YAxis
                   type="category"
                   dataKey="label"
-                  width={115}
+                  width={width < 380 ? 84 : 115}
                   axisLine={false}
                   tickLine={false}
-                  tick={{ fontSize: 12, fill: '#1e293b', fontWeight: 500 }}
+                  tick={{ fontSize: width < 380 ? 11 : 12, fill: '#1e293b', fontWeight: 500 }}
                 />
                 {tooltip}
                 {secondaryLabel ? (

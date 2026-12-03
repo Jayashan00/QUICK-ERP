@@ -68,7 +68,7 @@ export function UserMenu({ area }: UserMenuProps) {
       </button>
 
       {open && (
-        <div role="menu" className="glass-popover absolute right-0 top-[calc(100%+8px)] z-50 w-64 overflow-hidden rounded-2xl p-1.5">
+        <div role="menu" className="glass-popover absolute right-0 top-[calc(100%+8px)] z-50 w-[min(16rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl p-1.5">
           <div className="px-3 py-2.5">
             <div className="truncate text-sm font-semibold text-slate-900">{user.name}</div>
             <div className="mt-0.5 truncate text-xs text-slate-500">{user.email}</div>

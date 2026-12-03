@@ -1,4 +1,4 @@
-.vyro-home { --vyro-ink: #211b31; --vyro-purple: #7045c2; --vyro-lavender: #eee8f8; --vyro-muted: #687080; background: #fff; color: var(--vyro-ink); }
+.vyro-home { --vyro-ink: #211b31; --vyro-purple: #7045c2; --vyro-lavender: #eee8f8; --vyro-muted: #687080; overflow-x: clip; background: #fff; color: var(--vyro-ink); }
 .vyro-nav { position: sticky; top: 0; z-index: 10; border-bottom: 1px solid #ece8f1; background: rgb(255 255 255 / 94%); backdrop-filter: blur(14px); }
 .vyro-hero { position: relative; overflow: hidden; background: #f6f3fa; }
 .vyro-hero::after { position: absolute; top: -13rem; right: -12rem; width: 34rem; height: 34rem; border: 1px solid rgb(112 69 194 / 10%); border-radius: 50%; box-shadow: 0 0 0 2.7rem rgb(112 69 194 / 2%), 0 0 0 5.4rem rgb(112 69 194 / 2%); content: ''; pointer-events: none; }
@@ -281,6 +281,7 @@
   .vyro-workflow-item:not(:last-child) .vyro-flow-arrow { display: block; }
 }
 @media (max-width: 639px) {
+  .vyro-inquiry-form input, .vyro-inquiry-form select, .vyro-inquiry-form textarea { font-size: 1rem; }
   .vyro-dashboard-wrap { width: 100%; max-width: 28rem; margin-inline: auto; padding: 0; }
   .vyro-dashboard-wrap::before { content: none; }
   .vyro-dashboard { border-color: #ded5ec; border-radius: 1.15rem; box-shadow: 0 12px 32px -20px rgb(48 36 72 / 30%); }
