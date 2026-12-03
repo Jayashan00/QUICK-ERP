@@ -136,6 +136,38 @@ public final class ErpQueryEngine {
         if (value.isTextual() && !value.asText().isBlank()) target.put(field, value.asText().trim());
     }
 
+    /** Sum saved POS receipts in the selected branch, matching the dashboard's gross POS sales measure. */
+    public ObjectNode posSalesSummary(AccessContext scope) {
+        requireScope(scope);
+        if (!scope.enabledModules().contains("pos")
+                || !Permissions.of(scope.permissions()).matches("pos.view"))
+            throw ApiException.forbidden("POS access is required.");
+        if (scope.branchId() == null || !scope.allowedBranchIds().contains(scope.branchId()))
+            throw ApiException.forbidden("A permitted branch is required.");
+        return db.snapshot(connection -> {
+            BigDecimal total = BigDecimal.ZERO;
+            int count = 0;
+            for (JsonNode sale : financialDocs(connection, scope, "pos.sales", true)) {
+                if (!scope.branchId().equals(sale.path("branchId").asText())) continue;
+                JsonNode amount = sale.path("total");
+                if (!amount.isNumber()) throw new ApiException(422, "metric_unreliable", "A POS sale has no valid total.");
+                total = total.add(amount.decimalValue());
+                count++;
+            }
+            String currency = null;
+            for (JsonNode settings : financialDocs(connection, scope, "settings.localization", false)) {
+                String configured = settings.path("baseCurrency").asText("");
+                if (configured.matches("[A-Z]{3}")) currency = configured;
+                break;
+            }
+            ObjectNode out = result("get_pos_sales_summary", null, count == 0 ? "EMPTY" : "SUCCESS");
+            out.put("source", "pos.sales").put("period", "All dates").put("branchId", scope.branchId())
+                    .put("count", count).put("total", total);
+            if (currency != null) out.put("currency", currency);
+            return out;
+        });
+    }
+
     /** Matches the unfiltered Profit & Loss report: opening balances plus posted/reversed journal lines. */
     public ObjectNode profitLoss(AccessContext scope) {
         requireScope(scope);

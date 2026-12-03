@@ -8,6 +8,7 @@ import com.quickerp.core.Db;
 import com.quickerp.core.Permissions;
 import com.quickerp.core.Principal;
 import com.quickerp.core.TenantEntitlementPolicy;
+import com.quickerp.core.TenantBranchAccess;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.util.ArrayList;
@@ -68,8 +69,13 @@ public final class AiAccessService {
             if (!enabledModules.contains("chatbot")) {
                 throw new ApiException(403, "chatbot_disabled", "The AI assistant is not enabled for your company.");
             }
-            List<String> allowedBranches = new ArrayList<>(strings(userProfile.path("allowedBranchIds")));
-            if (allowedBranches.isEmpty()) allowedBranches.addAll(strings(userProfile.path("branchIds")));
+            List<String> allowedBranches;
+            if (TenantBranchAccess.isAdministrator(principal)) {
+                allowedBranches = new ArrayList<>(TenantBranchAccess.administratorBranches(connection, principal));
+            } else {
+                allowedBranches = new ArrayList<>(strings(userProfile.path("allowedBranchIds")));
+                if (allowedBranches.isEmpty()) allowedBranches.addAll(strings(userProfile.path("branchIds")));
+            }
             String branchId = requestedBranchId == null || requestedBranchId.isBlank() ? text(userProfile, "defaultBranchId") : requestedBranchId.trim();
             enforce(intent, permissions, enabledModules, allowedBranches, branchId);
             if (resource != null) {

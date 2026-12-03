@@ -2,6 +2,7 @@ package com.quickerp.ai;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.quickerp.ai.AiModels.AccessContext;
+import com.quickerp.ai.data.ErpQueryEngine;
 import com.quickerp.config.AppProperties;
 import com.quickerp.core.AccessRules;
 import com.quickerp.core.ApiException;
@@ -48,7 +49,19 @@ class AiFoundationIntegrationTest {
                     + "('tenant-b','B','{\"entitlements\":{\"enabledModules\":[\"settings\"]}}')");
             s.execute("INSERT INTO app_users(id,tenant_id,email,role_id,profile) VALUES "
                     + "('user-a','tenant-a','a@example.test','role-a','{\"allowedBranchIds\":[\"branch-a\"],\"defaultBranchId\":\"branch-a\"}'),"
-                    + "('user-b','tenant-b','b@example.test','role-b','{}')");
+                    + "('user-b','tenant-b','b@example.test','role-b','{}'),"
+                    + "('tenant-admin','tenant-a','admin@example.test','role-001','{\"allowedBranchIds\":[\"branch-a\"],\"defaultBranchId\":\"branch-a\"}')");
+            s.execute("INSERT INTO erp_records(tenant_id,collection,record_id,data,change_seq) VALUES "
+                    + "('tenant-a','core.branches','branch-a','{\"id\":\"branch-a\",\"isActive\":true}',nextval('erp_change_seq')) ,"
+                    + "('tenant-a','core.branches','branch-new','{\"id\":\"branch-new\",\"isActive\":true}',nextval('erp_change_seq')) ,"
+                    + "('tenant-a','core.branches','branch-inactive','{\"id\":\"branch-inactive\",\"isActive\":false}',nextval('erp_change_seq')) ,"
+                    + "('tenant-a','core.branches','__all__','[]',nextval('erp_change_seq')) ,"
+                    + "('tenant-b','core.branches','branch-other','{\"id\":\"branch-other\",\"isActive\":true}',nextval('erp_change_seq'))");
+            s.execute("INSERT INTO erp_records(tenant_id,collection,record_id,data,change_seq) VALUES "
+                    + "('tenant-a','pos.sales','sale-a','{\"id\":\"sale-a\",\"tenantId\":\"tenant-a\",\"branchId\":\"branch-a\",\"total\":140500}',nextval('erp_change_seq')) ,"
+                    + "('tenant-a','pos.sales','sale-new','{\"id\":\"sale-new\",\"tenantId\":\"tenant-a\",\"branchId\":\"branch-new\",\"total\":900}',nextval('erp_change_seq')) ,"
+                    + "('tenant-b','pos.sales','sale-other','{\"id\":\"sale-other\",\"tenantId\":\"tenant-b\",\"branchId\":\"branch-other\",\"total\":999999}',nextval('erp_change_seq')) ,"
+                    + "('tenant-a','settings.localization','localization','{\"tenantId\":\"tenant-a\",\"baseCurrency\":\"LKR\"}',nextval('erp_change_seq'))");
         }
         db = new Db(source);
         conversations = new AiConversationRepository(db, new ObjectMapper(), 12);
@@ -119,6 +132,32 @@ class AiFoundationIntegrationTest {
         assertEquals(403, assertThrows(ApiException.class, () -> access.resolve(enabled, "branch-b", AiModels.Intent.UNSUPPORTED)).getStatus());
         Principal disabled = new Principal("user-b", "tenant-b", false, "role-b", "b@example.test");
         assertEquals("chatbot_disabled", assertThrows(ApiException.class, () -> access.resolve(disabled, null, AiModels.Intent.UNSUPPORTED)).getCode());
+    }
+
+    @Test void tenantAdministratorAssistantUsesCurrentActiveTenantBranches() {
+        AiAccessService access = new AiAccessService(db, new ObjectMapper(), new AccessRules(new ObjectMapper()));
+        Principal admin = new Principal("tenant-admin", "tenant-a", false, "role-001", "admin@example.test");
+        AccessContext selected = access.resolve(admin, "branch-new", AiModels.Intent.UNSUPPORTED);
+        assertEquals("branch-new", selected.branchId());
+        assertEquals(Set.of("branch-a", "branch-new"), Set.copyOf(selected.allowedBranchIds()));
+        for (String excluded : List.of("branch-inactive", "branch-other", "__all__")) {
+            assertEquals(403, assertThrows(ApiException.class,
+                    () -> access.resolve(admin, excluded, AiModels.Intent.UNSUPPORTED)).getStatus());
+        }
+    }
+
+    @Test void posSalesSummaryUsesOnlyTheSelectedTenantBranch() {
+        var engine = new ErpQueryEngine(db, new ObjectMapper(), new AppProperties.Ai());
+        var posScope = new AccessContext("tenant-a", "tenant-admin", "role-001", Set.of("pos.view"),
+                Set.of("pos"), List.of("branch-a", "branch-new"), "branch-a");
+        var result = engine.posSalesSummary(posScope);
+        assertEquals("LKR", result.path("currency").asText());
+        assertEquals(140500, result.path("total").asInt());
+        assertEquals(1, result.path("count").asInt());
+        assertEquals("branch-a", result.path("branchId").asText());
+        var denied = new AccessContext("tenant-a", "tenant-admin", "role-001", Set.of("hr.employees.view"),
+                Set.of("pos"), List.of("branch-a"), "branch-a");
+        assertEquals(403, assertThrows(ApiException.class, () -> engine.posSalesSummary(denied)).getStatus());
     }
 
     @Test void rateCountersAreSharedAndAtomic() throws Exception {

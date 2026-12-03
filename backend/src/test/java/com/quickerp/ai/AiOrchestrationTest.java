@@ -62,6 +62,57 @@ class AiOrchestrationTest {
         verifyNoInteractions(orchestrator);
     }
 
+    @Test void simpleRecordCountsUseAuthorizedAggregateWithoutModelRounds() {
+        var hrScope = new AccessContext("tenant-a", "user-a", "role-a", Set.of("hr.employees.view"),
+                Set.of("chatbot", "hr"), List.of("branch-a"), "branch-a");
+        var dataGateway = mock(AiExecutionGateway.class);
+        var orchestrator = mock(AiToolOrchestrator.class);
+        var result = new ObjectMapper().createObjectNode().put("operation", "aggregate_erp_data")
+                .put("status", "SUCCESS").put("resource", "employees");
+        result.putArray("data").addObject().put("value", 3);
+        when(access.resolve(principal, "branch-a", AiModels.Intent.UNSUPPORTED)).thenReturn(hrScope);
+        when(conversations.resolveId(any(), eq(hrScope))).thenReturn("conversation-a");
+        when(conversations.history("conversation-a", hrScope)).thenReturn(List.of());
+        when(provider.model()).thenReturn("test-model");
+        when(dataGateway.executeStructured(eq("aggregate_erp_data"), any(), eq(hrScope))).thenReturn(result);
+        var answer = new AiAssistantService(access, conversations, audit, limits, provider, dataGateway,
+                new AppProperties.Ai(), orchestrator).chat(principal, "employeesla kiyk innwd", null, "branch-a");
+        assertEquals("aggregate_erp_data", answer.source().tool());
+        assertTrue(answer.message().contains("3 employees"));
+        verify(dataGateway).executeStructured(eq("aggregate_erp_data"),
+                argThat(args -> "employees".equals(args.path("resource").asText())
+                        && "count".equals(args.path("metric").asText())), eq(hrScope));
+        verifyNoInteractions(orchestrator);
+    }
+
+    @Test void simplePosSalesQuestionUsesVerifiedReceiptTotalWithoutModelRounds() {
+        var posScope = new AccessContext("tenant-a", "user-a", "role-a", Set.of("pos.view"),
+                Set.of("chatbot", "pos"), List.of("branch-a"), "branch-a");
+        var dataGateway = mock(AiExecutionGateway.class);
+        var orchestrator = mock(AiToolOrchestrator.class);
+        var result = new ObjectMapper().createObjectNode().put("operation", "get_pos_sales_summary")
+                .put("status", "SUCCESS").put("currency", "LKR").put("total", 140500).put("count", 2);
+        when(access.resolve(principal, "branch-a", AiModels.Intent.UNSUPPORTED)).thenReturn(posScope);
+        when(conversations.resolveId(any(), eq(posScope))).thenReturn("conversation-a");
+        when(conversations.history("conversation-a", posScope)).thenReturn(List.of());
+        when(provider.model()).thenReturn("test-model");
+        when(dataGateway.executeStructured("get_pos_sales_summary", null, posScope)).thenReturn(result);
+        var answer = new AiAssistantService(access, conversations, audit, limits, provider, dataGateway,
+                new AppProperties.Ai(), orchestrator).chat(principal, "pos sales kiyd", null, "branch-a");
+        assertEquals("get_pos_sales_summary", answer.source().tool());
+        assertTrue(answer.message().contains("LKR 140500.00"));
+        assertTrue(AiGroundingGuard.monetaryClaimsSupported(answer.message(), answer.data()));
+        verifyNoInteractions(orchestrator);
+    }
+
+    @Test void simpleCountRoutingLeavesFilteredQuestionsForToolReasoning() {
+        var resolver = new AiIntentResolver();
+        assertEquals("employees", resolver.simpleCountResource("How many employees are there?"));
+        assertEquals("suppliers", resolver.simpleCountResource("suppliersla kiyak innawada"));
+        assertEquals("customers", resolver.simpleCountResource("Customer count"));
+        assertNull(resolver.simpleCountResource("How many employees joined last month?"));
+    }
+
     @Test void profitQuestionUsesPostedLedgerWithoutModelRounds() {
         var financialScope = new AccessContext("tenant-a", "user-a", "role-a", Set.of("finance.reports.view"),
                 Set.of("chatbot", "finance"), List.of("branch-a"), "branch-a");

@@ -86,9 +86,28 @@ public final class AiAssistantService {
             boolean lowStock = new AiIntentResolver().resolve(question) == Intent.LOW_STOCK;
             boolean definitionQuestion = normalized.matches("^\\s*(what (is|does)|how (does|do)|why|explain|define)\\b.*");
             String stockProduct = requestedStockProduct(question);
+            String countResource = new AiIntentResolver().simpleCountResource(question);
+            boolean simplePosSales = new AiIntentResolver().isSimplePosSalesQuestion(question);
             String companyProfileField = new AiIntentResolver().currentCompanyProfileField(question);
             boolean profitDefinition = normalized.matches("^(?:what is|explain|define)\\s+(?:a\\s+)?(?:profit|net income|net earnings)(?:\\s+mean)?[?.!]*$");
-            if (toolOrchestrator != null && !"platform".equals(scope.tenantId())
+            if (toolOrchestrator != null && !"platform".equals(scope.tenantId()) && simplePosSales) {
+                operation = "get_pos_sales_summary";
+                data = gateway.executeStructured(operation, null, scope);
+                String currency = data.path("currency").asText("");
+                String total = data.path("total").decimalValue().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString();
+                answer = "Saved POS sales in your current branch across all dates total "
+                        + (currency.isBlank() ? "" : currency + " ") + total + ".";
+            } else if (toolOrchestrator != null && !"platform".equals(scope.tenantId()) && countResource != null) {
+                operation = "aggregate_erp_data";
+                data = gateway.executeStructured(operation,
+                        com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode()
+                                .put("resource", countResource).put("metric", "count"), scope);
+                long count = data.path("data").path(0).path("value").asLong(0);
+                String label = countResource.equals("employees") ? "employees" : countResource;
+                answer = "There " + (count == 1 ? "is " : "are ") + count + " "
+                        + (count == 1 ? label.replaceFirst("s$", "") : label)
+                        + " in your permitted " + (scope.branchId() == null ? "branches" : "branch") + ".";
+            } else if (toolOrchestrator != null && !"platform".equals(scope.tenantId())
                     && new AiIntentResolver().isUnfilteredProfitQuestion(question) && !profitDefinition) {
                 operation = "get_profit_loss";
                 data = gateway.executeStructured(operation, null, scope);
